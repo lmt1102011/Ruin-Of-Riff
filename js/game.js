@@ -510,7 +510,7 @@
   const PLAYER_MAX_HEALTH = 100;
   let playerHealth = PLAYER_MAX_HEALTH, playerInvulnerability = 0;
   let stageClearing = false, stageWave = 0, stagePhase = 'inactive', stageTransition = 0, stageEnding = false;
-  let stageKills = 0, stageWavesCleared = 0, stageSummary = null;
+  let stageKills = 0, stageWavesCleared = 0, stageSummary = null, stageEndDelay = 0;
 
   function setState(s) {
     if (p.state === s) return;
@@ -818,6 +818,7 @@
     stageKills = 0;
     stageWavesCleared = 0;
     stageSummary = null;
+    stageEndDelay = 0;
     window.STAGE_SUMMARY_ACTIVE = false;
     playerHealth = PLAYER_MAX_HEALTH;
     playerInvulnerability = 0;
@@ -959,9 +960,14 @@
   }
 
   function showStageSummary() {
-    if (stageSummary) return;
+    if (stageSummary || stageEndDelay > 0) return;
     stageEnding = true;
     stagePhase = 'summary';
+    stageEndDelay = 1.4; // wait for death dissolve animation
+  }
+
+  function showStageSummaryNow() {
+    if (stageSummary) return;
     stageSummary = {
       kills: stageKills,
       wavesCleared: stageWavesCleared,
@@ -976,6 +982,7 @@
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
     stageSummary = null;
+    stageEndDelay = 0;
     if (room && room.ownerId === multiplayer.playerId) {
       multiplayer.returnToLobby().catch(error => {
         console.error('Could not return the multiplayer room to the lobby.', error);
@@ -991,7 +998,7 @@
   }
 
   function updateStageProgress(dt) {
-    if (!stageClearing || stageEnding || stageSummary) return;
+    if (!stageClearing || stageEnding || stageSummary || stageEndDelay > 0) return;
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
     if (room && room.ownerId !== multiplayer.playerId) return;
@@ -1430,6 +1437,30 @@
       keys['KeyW']=keys['KeyA']=keys['KeyS']=keys['KeyD']=keys['ArrowUp']=keys['ArrowDown']=keys['ArrowLeft']=keys['ArrowRight']=false;
       return;
     }
+    if (stageEndDelay > 0) {
+      stageEndDelay = Math.max(0, stageEndDelay - dt);
+      aimStick.pointerId = null; aimStick.engaged = false; aimStick.x = aimStick.y = 0;
+      moveStick.pointerId = null; moveStick.x = moveStick.y = 0;
+      mouseHeld = false; mousePending = false;
+      pressTarget = null;
+      keys['KeyW']=keys['KeyA']=keys['KeyS']=keys['KeyD']=keys['ArrowUp']=keys['ArrowDown']=keys['ArrowLeft']=keys['ArrowRight']=false;
+      for (let i = deathFx.length - 1; i >= 0; i--) {
+        deathFx[i].life += dt;
+        if (deathFx[i].life >= deathFx[i].max) deathFx.splice(i, 1);
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const q = particles[i];
+        q.life -= dt;
+        q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 320 * dt;
+        if (q.life <= 0) particles.splice(i, 1);
+      }
+      for (let i = rings.length - 1; i >= 0; i--) {
+        rings[i].t += dt;
+        if (rings[i].t >= rings[i].life) rings.splice(i, 1);
+      }
+      if (stageEndDelay <= 0) showStageSummaryNow();
+      return;
+    }
     if (freeze > 0) {
       freeze = Math.max(0, freeze - dt);
       shake = Math.max(0, shake - dt * 18);
@@ -1548,7 +1579,7 @@
     updateArrows(dt);
     updateStuckArrows(dt);
     updateStageProgress(dt);
-    if (stageClearing && !stageSummary && !stageEnding) {
+    if (stageClearing && !stageSummary && !stageEnding && stageEndDelay <= 0) {
       const livingPlayers = getPlayerTargets().filter(target => target.health > 0).length;
       if (livingPlayers === 0) showStageSummary();
     }
