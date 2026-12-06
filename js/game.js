@@ -188,6 +188,13 @@
   }
 
   addEventListener('keydown', e => {
+    if (stageSummary) {
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape') {
+        e.preventDefault();
+        confirmStageSummary();
+      }
+      return;
+    }
     if (settingsOpen) {
       if (e.code === 'Escape') settingsOpen = false;
       else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -223,7 +230,7 @@
   canvas.addEventListener('mousedown', e => {
     e.preventDefault();
     if (e.button !== 0) {
-      if (!settingsOpen && e.button === 2) queue.dash++;
+      if (!settingsOpen && !stageSummary && e.button === 2) queue.dash++;
       return;
     }
     const bounds = canvas.getBoundingClientRect();
@@ -233,6 +240,11 @@
     };
     const inside = (rect) => point.x >= rect.x && point.x <= rect.x + rect.w &&
       point.y >= rect.y && point.y <= rect.y + rect.h;
+    if (stageSummary) {
+      const b = getSummaryButton();
+      if (inside(b)) confirmStageSummary();
+      return;
+    }
     if (settingsOpen) {
       if (inside(SETTINGS_CLOSE)) {
         settingsOpen = false;
@@ -498,6 +510,7 @@
   const PLAYER_MAX_HEALTH = 100;
   let playerHealth = PLAYER_MAX_HEALTH, playerInvulnerability = 0;
   let stageClearing = false, stageWave = 0, stagePhase = 'inactive', stageTransition = 0, stageEnding = false;
+  let stageKills = 0, stageWavesCleared = 0, stageSummary = null;
 
   function setState(s) {
     if (p.state === s) return;
@@ -661,6 +674,7 @@
   function killEnemy(e, hitX, hitY, color) {
     if (e.dead) return;
     e.dead = true;
+    if (stageClearing) stageKills += 1;
     const cx = hitX ?? e.x, cy = hitY ?? e.y - e.h * 0.4;
     if (e.type === 'slime') {
       const spr = enemySprite({ ...e, flash: 0 });
@@ -801,6 +815,10 @@
     stagePhase = stageClearing ? 'active' : 'inactive';
     stageTransition = 0;
     stageEnding = false;
+    stageKills = 0;
+    stageWavesCleared = 0;
+    stageSummary = null;
+    window.STAGE_SUMMARY_ACTIVE = false;
     playerHealth = PLAYER_MAX_HEALTH;
     playerInvulnerability = 0;
     respawnT = 3;
@@ -940,33 +958,50 @@
     }
   }
 
-  function endStageRun() {
-    if (stageEnding) return;
+  function showStageSummary() {
+    if (stageSummary) return;
     stageEnding = true;
-    stagePhase = 'ended';
+    stagePhase = 'summary';
+    stageSummary = {
+      kills: stageKills,
+      wavesCleared: stageWavesCleared,
+      waveReached: stageWave,
+    };
+    window.STAGE_SUMMARY_ACTIVE = true;
+  }
+
+  function confirmStageSummary() {
+    if (!stageSummary) return;
+    window.STAGE_SUMMARY_ACTIVE = false;
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
+    stageSummary = null;
     if (room && room.ownerId === multiplayer.playerId) {
       multiplayer.returnToLobby().catch(error => {
         console.error('Could not return the multiplayer room to the lobby.', error);
         window.dispatchEvent(new CustomEvent('game:back-to-lobby'));
       });
-    } else if (!room) {
+    } else {
       window.dispatchEvent(new CustomEvent('game:back-to-lobby'));
     }
   }
 
+  function endStageRun() {
+    showStageSummary();
+  }
+
   function updateStageProgress(dt) {
-    if (!stageClearing || stageEnding) return;
+    if (!stageClearing || stageEnding || stageSummary) return;
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
     if (room && room.ownerId !== multiplayer.playerId) return;
     const livingPlayers = getPlayerTargets().filter(target => target.health > 0).length;
     if (livingPlayers === 0) {
-      endStageRun();
+      showStageSummary();
       return;
     }
     if (stagePhase === 'active' && enemies.every(enemy => enemy.dead)) {
+      stageWavesCleared = Math.max(stageWavesCleared, stageWave);
       stagePhase = 'intermission';
       stageTransition = 3;
     } else if (stagePhase === 'intermission') {
@@ -1387,12 +1422,19 @@
   }
 
   function update(dt) {
-    if (freeze > 0) { // hit-stop: giữ nguyên thế giới, vẫn nhận input vào queue
+    if (stageSummary) {
+      aimStick.pointerId = null; aimStick.engaged = false; aimStick.x = aimStick.y = 0;
+      moveStick.pointerId = null; moveStick.x = moveStick.y = 0;
+      mouseHeld = false; mousePending = false;
+      pressTarget = null;
+      keys['KeyW']=keys['KeyA']=keys['KeyS']=keys['KeyD']=keys['ArrowUp']=keys['ArrowDown']=keys['ArrowLeft']=keys['ArrowRight']=false;
+      return;
+    }
+    if (freeze > 0) {
       freeze = Math.max(0, freeze - dt);
       shake = Math.max(0, shake - dt * 18);
       return;
     }
-
     playerInvulnerability = Math.max(0, playerInvulnerability - dt);
     if (stageClearing && playerHealth <= 0) {
       mouseHeld = false; mousePending = false; pressTarget = null;
@@ -1506,6 +1548,10 @@
     updateArrows(dt);
     updateStuckArrows(dt);
     updateStageProgress(dt);
+    if (stageClearing && !stageSummary && !stageEnding) {
+      const livingPlayers = getPlayerTargets().filter(target => target.health > 0).length;
+      if (livingPlayers === 0) showStageSummary();
+    }
 
     // Chỉ BẮT ĐẦU zoom sau khi đã kéo cung xong (frame 8); mức lùi vừa phải, về zoom gốc sau khi bắn.
     let targetZoom = ZOOM_BASE;
@@ -2259,7 +2305,22 @@
 
     // Player HP bars follow characters (world-space, under feet)
     if (stageClearing && playerHealth > 0) {
-      drawPlayerHpBar(hero().x, hero().y, playerHealth, PLAYER_MAX_HEALTH, 1);
+      const ho = hero();
+      drawPlayerHpBar(ho.x, ho.y, playerHealth, PLAYER_MAX_HEALTH, 1);
+      // Charge bar under HP bar
+      barSprites();
+      const bw = 58, bh = 5;
+      const bx = Math.round(ho.x - bw / 2);
+      const by = Math.round(ho.y + 18);
+      const ratio = ho.state === 'charge' ? clamp(ho.chargeRatio, 0, 1) : 0;
+      ctx.save();
+      ctx.drawImage(BAR_BG, 0, 0, BAR_W, BAR_H, bx, by, bw, bh);
+      const fill = Math.round(bw * ratio);
+      if (fill > 0) ctx.drawImage(BAR_FG, 0, 0, Math.round(BAR_W * ratio), BAR_H, bx, by, fill, bh);
+      ctx.strokeStyle = 'rgba(242,234,216,.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+      ctx.restore();
     }
     if (stageClearing && window.MULTIPLAYER && window.MULTIPLAYER.connected) {
       for (const remote of window.MULTIPLAYER.remotePlayers) {
@@ -2271,13 +2332,25 @@
 
     ctx.restore(); // h?t camera
 
-    const o = hero();
-    if (o.state === 'charge') {
-      barSprites();
-      ctx.drawImage(BAR_BG, 520, 20);
-      const fill = Math.round(BAR_W * clamp(o.chargeRatio, 0, 1));
-      if (fill > 0) ctx.drawImage(BAR_FG, 0, 0, fill, BAR_H, 520, 20, fill, BAR_H);
+    // Stage/wave label top-center
+    if (stageClearing) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.font = '700 18px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.fillText('M?N ' + stageWave, VIEW_W / 2 + 1, 17);
+      ctx.fillStyle = '#f2ead8';
+      ctx.fillText('M?N ' + stageWave, VIEW_W / 2, 16);
+      if (stagePhase === 'intermission' && stageTransition > 0) {
+        ctx.font = '12px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.fillStyle = '#d6b46a';
+        ctx.fillText('M?n ti?p theo trong ' + Math.ceil(stageTransition), VIEW_W / 2, 40);
+      }
+      ctx.restore();
     }
+
+    // charge bar drawn under HP bar in world-space pass below
     drawTouchControls();
     drawSettingsButton();
     drawSettingsPanel();

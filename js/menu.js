@@ -379,7 +379,10 @@
     requestAnimationFrame(loop);
   }
 
-  window.addEventListener('game:back-to-lobby', returnToLobby);
+  window.addEventListener('game:back-to-lobby', () => {
+    if (window.STAGE_SUMMARY_ACTIVE) return;
+    returnToLobby();
+  });
 
   function playerPalette() {
     return window.SPRITE_APPEARANCE && window.SPRITE_APPEARANCE.getPalette ? window.SPRITE_APPEARANCE.getPalette() : { ...outfitColors };
@@ -613,6 +616,7 @@
     } else if (data.type === 'game-start' && screen === 'lobby') {
       launchGame();
     } else if (data.type === 'game-ended') {
+      if (window.STAGE_SUMMARY_ACTIVE) return;
       returnToLobby();
     } else if (data.type === 'disconnected' && screen === 'lobby') {
       notif = 'Mất kết nối với chủ phòng.';
@@ -1263,12 +1267,12 @@
       const tw = ctx.measureText(label).width;
       const labelBaseline = footY + bob + 18;
       const labelTop = labelBaseline - 12;
-      const labelX = x - 8;
+      const labelX = x - 26;
       ctx.fillStyle = isSelf ? 'rgba(214,180,106,.18)' : 'rgba(12,18,30,.58)';
       ctx.fillRect(labelX - tw / 2 - 6, labelTop, tw + 12, 16);
       ctx.strokeStyle = isSelf ? 'rgba(214,180,106,.55)' : 'rgba(160,180,210,.35)';
       ctx.strokeRect(labelX - tw / 2 - 6 + .5, labelTop + .5, tw + 11, 15);
-      ctx.fillStyle = isSelf ? C.gold : C.text;
+      ctx.fillStyle = C.gold;
       ctx.fillText(label, labelX, labelBaseline);
       ctx.restore();
     }
