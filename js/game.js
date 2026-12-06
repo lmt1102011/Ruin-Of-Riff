@@ -1741,37 +1741,23 @@
     BAR_FG.getContext('2d').fillRect(0, 0, BAR_W, BAR_H);
   }
 
-  function drawStageHud() {
-    if (!stageClearing) return;
-    const x = VIEW_W - 226, y = 16, w = 208, h = 70;
-    const healthRatio = clamp(playerHealth / PLAYER_MAX_HEALTH, 0, 1);
+  function drawPlayerHpBar(x, y, health, maxHealth, alpha = 1) {
+    const w = 58;
+    const h = 6;
+    const ratio = clamp(health / maxHealth, 0, 1);
+    const bx = Math.round(x - w / 2);
+    const by = Math.round(y + 10);
     ctx.save();
-    ctx.fillStyle = 'rgba(10,16,27,.92)';
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = '#d6b46a';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#f2ead8';
-    ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
-    ctx.fillText(`WAVE ${String(stageWave).padStart(2, '0')}`, x + 12, y + 16);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#d8d1c3';
-    ctx.fillText(`${Math.ceil(playerHealth)} / ${PLAYER_MAX_HEALTH} HP`, x + w - 12, y + 16);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.fillRect(bx - 1, by - 1, w + 2, h + 2);
     ctx.fillStyle = '#273449';
-    ctx.fillRect(x + 12, y + 30, w - 24, 8);
-    ctx.fillStyle = healthRatio > 0.5 ? '#7bd35a' : healthRatio > 0.25 ? '#ffd35a' : '#ff5d73';
-    ctx.fillRect(x + 12, y + 30, Math.round((w - 24) * healthRatio), 8);
-    ctx.font = '8px "Segoe UI", Tahoma, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    if (playerHealth <= 0) {
-      ctx.fillStyle = '#ff8585';
-      ctx.fillText('DOWN - WAITING FOR NEXT WAVE', x + w / 2, y + 54);
-    } else if (stagePhase === 'intermission') {
-      ctx.fillStyle = '#d6b46a';
-      ctx.fillText(`NEXT WAVE IN ${Math.ceil(stageTransition)}`, x + w / 2, y + 54);
-    }
+    ctx.fillRect(bx, by, w, h);
+    ctx.fillStyle = ratio > 0.5 ? '#7bd35a' : ratio > 0.25 ? '#ffd35a' : '#ff5d73';
+    ctx.fillRect(bx, by, Math.round(w * ratio), h);
+    ctx.strokeStyle = 'rgba(242,234,216,.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx - 0.5, by - 0.5, w + 1, h + 1);
     ctx.restore();
   }
 
@@ -2267,10 +2253,23 @@
       }
     }
     drawMultiplayerPlayers();
-    for (const h of slashHits) drawSlashHit(h); // CHỈ slash trúng mới vẽ, đè lên quái + player
+    for (const h of slashHits) drawSlashHit(h); // CH? slash tr?ng m?i v?, ?? l?n qu?i + player
     drawArrows();
     drawFx();
-    ctx.restore(); // hết camera
+
+    // Player HP bars follow characters (world-space, under feet)
+    if (stageClearing && playerHealth > 0) {
+      drawPlayerHpBar(hero().x, hero().y, playerHealth, PLAYER_MAX_HEALTH, 1);
+    }
+    if (stageClearing && window.MULTIPLAYER && window.MULTIPLAYER.connected) {
+      for (const remote of window.MULTIPLAYER.remotePlayers) {
+        if (Number.isFinite(remote.health) && remote.health > 0) {
+          drawPlayerHpBar(remote.x, remote.y, remote.health, remote.maxHealth || PLAYER_MAX_HEALTH, 0.9);
+        }
+      }
+    }
+
+    ctx.restore(); // h?t camera
 
     const o = hero();
     if (o.state === 'charge') {
@@ -2279,7 +2278,6 @@
       const fill = Math.round(BAR_W * clamp(o.chargeRatio, 0, 1));
       if (fill > 0) ctx.drawImage(BAR_FG, 0, 0, fill, BAR_H, 520, 20, fill, BAR_H);
     }
-    drawStageHud();
     drawTouchControls();
     drawSettingsButton();
     drawSettingsPanel();
