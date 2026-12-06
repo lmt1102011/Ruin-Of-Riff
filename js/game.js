@@ -16,6 +16,7 @@
   const SETTINGS_CLOSE = { x: 606, y: 166, w: 24, h: 24 };
   const VOLUME_SLIDER = { x: 374, y: 278, w: 212, h: 12 };
   const SETTINGS_EXIT = { x: 380, y: 326, w: 200, h: 42 };
+  const STAGE_SUMMARY_PANEL = { x: 300, y: 128, w: 360, h: 284 };
   let zoom = ZOOM_BASE, seeW = VIEW_W / zoom, seeH = VIEW_H / zoom;
   const WORLD_W = 1920, WORLD_H = 1440;
   const SPEED = 240, ARCHER_SPEED = 300; // cung thủ đi nhanh hơn kiếm sĩ một chút
@@ -66,12 +67,23 @@
   const BOW_PIVOT_Y = ARROW_BOW_Y;                                                     // -78
   const zoomFromHold = t => clamp((t - ARCHER_DRAW_HOLD) / (CHARGE_MAX - ARCHER_DRAW_HOLD), 0, 1);
 
-  // Slime monster (asset gốc: Asset for Ruin Of Rift/monster/slime)
-  const SLIME = {
-    idle: ['assets/sprites/monster/slime/idle/0/body.png'],
-    walk: [0,1,2,3,4].map(function(i){ return 'assets/sprites/monster/slime/walk/'+i+'/body.png'; }),
-    anchor: { x: 32, y: 56 }, // 64x64 sprite, chân gần đáy
-    w: 64, h: 64,
+  const MONSTER_SPRITES = {
+    slime: {
+      animations: {
+        idle: ['assets/sprites/monster/slime/idle/0/body.png'],
+        walk: [0, 1, 2, 3, 4].map(i => `assets/sprites/monster/slime/walk/${i}/body.png`),
+      },
+      anchor: { x: 32, y: 56 },
+      w: 64, h: 64,
+    },
+    bat: {
+      animations: {
+        fly: [0, 1, 2, 3].map(i => `assets/sprites/monster/bat/fly/${i}/body.png`),
+        attack: [0, 1, 2, 3, 4, 5].map(i => `assets/sprites/monster/bat/attack/${i}/body.png`),
+      },
+      anchor: { x: 32, y: 49 },
+      w: 64, h: 64,
+    },
   };
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -150,6 +162,15 @@
     queue.attack = queue.dash = 0;
     clearTouchControls();
     for (const key in keys) keys[key] = false;
+  }
+
+  function getSummaryButton() {
+    return {
+      x: STAGE_SUMMARY_PANEL.x + 32,
+      y: STAGE_SUMMARY_PANEL.y + STAGE_SUMMARY_PANEL.h - 58,
+      w: STAGE_SUMMARY_PANEL.w - 64,
+      h: 38,
+    };
   }
 
   function setVolumeFromPointer(event) {
@@ -437,21 +458,23 @@
     total++;
     return img;
   });
-  // Slime frames
-  const SLIME_IMG = Object.create(null);
-  function loadSlime() {
-    const all = [...SLIME.idle, ...SLIME.walk];
-    for (const src of all) {
-      if (SLIME_IMG[src]) continue;
-      const img = new Image();
-      img.onload = () => loaded++;
-      img.onerror = () => { failed = true; loaded++; };
-      img.src = src;
-      SLIME_IMG[src] = img;
-      total++;
+  const MONSTER_IMG = Object.create(null);
+  function loadMonsterSprites() {
+    for (const sprite of Object.values(MONSTER_SPRITES)) {
+      for (const frames of Object.values(sprite.animations)) {
+        for (const src of frames) {
+          if (MONSTER_IMG[src]) continue;
+          const img = new Image();
+          img.onload = () => loaded++;
+          img.onerror = () => { failed = true; loaded++; };
+          img.src = src;
+          MONSTER_IMG[src] = img;
+          total++;
+        }
+      }
     }
   }
-  loadSlime();
+  loadMonsterSprites();
 
   // Tách riêng mũi tên từ weapon.png frame 8 (toàn bộ là pixel trắng), không dùng asset ngoài.
   let ARROW_IMG = null;
@@ -509,6 +532,8 @@
   let ghostTick = 0, shake = 0, freeze = 0, respawnT = 3, slashHitFxFrames = 0, lastShot = null, tickCount = 0;
   const PLAYER_MAX_HEALTH = 100;
   let playerHealth = PLAYER_MAX_HEALTH, playerInvulnerability = 0;
+  const POISON_DURATION = 5, POISON_INTERVAL = 1.5, POISON_MAX_DAMAGE = 5;
+  let poisonRemaining = 0, poisonTickTimer = 0, poisonDamage = 0;
   let stageClearing = false, stageWave = 0, stagePhase = 'inactive', stageTransition = 0, stageEnding = false;
   let stageKills = 0, stageWavesCleared = 0, stageSummary = null, stageEndDelay = 0;
 
@@ -629,6 +654,7 @@
   // Kích thước đã nhân 3 để cùng world scale với sprite player (vẽ ở SCALE=3).
   const TYPES = {
     slime: { r: 52, h: 92, speed: 72, hp: 3, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
+    bat: { r: 18, h: 32, speed: 118, hp: 2, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -642,8 +668,8 @@
     const hp = opts.hp != null
       ? Math.max(1, Math.round(opts.hp))
       : Math.max(1, Math.round(def.hp * (type === 'slime' ? (0.8 + scale * 0.7) : 1) * hpMultiplier));
-    const bodyW = type === 'slime' ? 38 * scale : def.r * 2; // hitbox ngang theo thân
-    const bodyH = type === 'slime' ? 28 * scale : def.h;     // hitbox dọc theo thân
+    const bodyW = type === 'slime' ? 38 * scale : def.r * 2;
+    const bodyH = type === 'slime' ? 28 * scale : def.h * scale;
     const e = {
       id: opts.id || `${window.MULTIPLAYER && window.MULTIPLAYER.playerId || 'solo'}:${++enemySequence}`,
       type, def, x, y,
@@ -652,7 +678,7 @@
       speed: def.speed * (type === 'slime' ? (0.9 + (1.2 - scale) * 0.35) : 1),
       range: def.range * scale,
       scale, color,
-      damage: opts.damage ?? 8 * damageMultiplier,
+      damage: opts.damage ?? (type === 'bat' ? 6 : 8) * damageMultiplier,
       damageMultiplier,
       facing: x < hero().x ? 1 : -1, state: 'chase', t: rnd(0, 1), cd: rnd(0, .4),
       attackTarget: null, attackHitPlayer: false,
@@ -676,7 +702,7 @@
     e.dead = true;
     if (stageClearing) stageKills += 1;
     const cx = hitX ?? e.x, cy = hitY ?? e.y - e.h * 0.4;
-    if (e.type === 'slime') {
+    if (e.def.sprite) {
       const spr = enemySprite({ ...e, flash: 0 });
       const c = spr.img;
       const g = c.getContext('2d');
@@ -725,7 +751,7 @@
   }
   const SPAWNS = [
     ['slime', 720, 620, 1.4], ['slime', 980, 500, 1.7], ['slime', 1320, 980, 1.35],
-    ['slime', 640, 1000, 1.3], ['slime', 1180, 820, 1.45], ['slime', 900, 1200, 1.2],
+    ['slime', 640, 1000, 1.3], ['bat', 1180, 820, 1.2], ['slime', 900, 1200, 1.2],
   ];
 
   function spawnRandom() {
@@ -733,7 +759,11 @@
       const x = rnd(BOUND.x0 + 40, BOUND.x1 - 40);
       const y = rnd(BOUND.y0 + 40, BOUND.y1 - 40);
       if (Math.hypot(x - hero().x, y - hero().y) > 360) {
-        spawnSlime(x, y, rnd(1.15, 1.75));
+        if (Math.random() < 0.25) {
+          enemies.push(makeEnemy('bat', x, y, { scale: rnd(1.15, 1.3) }));
+        } else {
+          spawnSlime(x, y, rnd(1.15, 1.75));
+        }
         return;
       }
     }
@@ -784,6 +814,7 @@
     if (playerHealth <= 0) {
       playerHealth = PLAYER_MAX_HEALTH;
       playerInvulnerability = 1;
+      poisonRemaining = poisonTickTimer = poisonDamage = 0;
       const local = hero();
       local.state = 'idle'; local.t = 0; local.vx = local.vy = 0;
     }
@@ -797,6 +828,10 @@
     const hpMultiplier = Math.min(2.2, 1 + (wave - 1) * 0.12);
     const damageMultiplier = Math.min(1.6, 1 + (wave - 1) * 0.07);
     const count = stageEnemyCount(wave, players.length);
+    const batChance = wave < 2 ? 0 : Math.min(0.4, 0.2 + (wave - 2) * 0.025);
+    const batLimit = wave < 2 ? 0
+      : Math.min(Math.ceil(count * 0.35), 1 + Math.floor((wave - 2) / 2));
+    let batsSpawned = 0;
     for (let i = 0; i < count; i++) {
       let x = BOUND.x0 + 40, y = BOUND.y0 + 40;
       for (let tries = 0; tries < 16; tries++) {
@@ -805,7 +840,15 @@
         if (players.every(target => Math.hypot(x - target.x, y - target.y) > 340)) break;
       }
       const scale = 0.95 + Math.min(0.15, (wave - 1) * 0.015) + rnd(0, 0.1);
-      enemies.push(makeEnemy('slime', x, y, { scale, hpMultiplier, damageMultiplier }));
+      const spawnBat = batsSpawned < batLimit &&
+        (batsSpawned === 0 || Math.random() < batChance);
+      const type = spawnBat ? 'bat' : 'slime';
+      if (spawnBat) batsSpawned++;
+      enemies.push(makeEnemy(type, x, y, {
+        scale: type === 'bat' ? 1.15 + Math.min(0.12, (wave - 1) * 0.01) : scale,
+        hpMultiplier,
+        damageMultiplier,
+      }));
     }
   }
 
@@ -822,6 +865,7 @@
     window.STAGE_SUMMARY_ACTIVE = false;
     playerHealth = PLAYER_MAX_HEALTH;
     playerInvulnerability = 0;
+    poisonRemaining = poisonTickTimer = poisonDamage = 0;
     respawnT = 3;
     enemies.length = 0;
     enemySequence = 0;
@@ -839,6 +883,7 @@
     if (state.wave > stageWave && playerHealth <= 0) {
       playerHealth = PLAYER_MAX_HEALTH;
       playerInvulnerability = 1;
+      poisonRemaining = poisonTickTimer = poisonDamage = 0;
       const local = hero();
       local.state = 'idle'; local.t = 0; local.vx = local.vy = 0;
     }
@@ -858,8 +903,8 @@
     const current = new Map(currentEnemies.map(enemy => [enemy.id, enemy]));
     const next = [];
     for (const state of states) {
-      if (state.type !== 'slime' || typeof state.id !== 'string') continue;
-      const enemy = current.get(state.id) || makeEnemy('slime', state.x, state.y, {
+      if (!Object.prototype.hasOwnProperty.call(TYPES, state.type) || typeof state.id !== 'string') continue;
+      const enemy = current.get(state.id) || makeEnemy(state.type, state.x, state.y, {
         id: state.id,
         scale: state.scale,
         color: state.color,
@@ -931,12 +976,58 @@
     }
   }
 
+  function damageLocalPlayer(amount, color, invulnerability = 0, shakeAmount = 0) {
+    if (playerHealth <= 0 || !Number.isFinite(amount) || amount <= 0) return;
+    playerHealth = Math.max(0, playerHealth - amount);
+    if (invulnerability > 0) playerInvulnerability = invulnerability;
+    shake = Math.max(shake, shakeAmount);
+    const local = hero();
+    spark(local.x, local.y - PLAYER_H * 0.5, color, 7);
+    if (playerHealth <= 0) {
+      poisonRemaining = poisonTickTimer = poisonDamage = 0;
+      if (!stageEnding && !stageSummary && stageEndDelay <= 0) addLocalPlayerDissolve(local);
+      local.state = 'idle'; local.t = 0; local.vx = local.vy = 0;
+      local.chargeT = 0; local.chargeRatio = 0; local.pendingRelease = false;
+      mouseHeld = false; mousePending = false; pressTarget = null;
+      queue.attack = queue.dash = 0;
+    }
+  }
+
+  function applyBatPoison() {
+    poisonRemaining = POISON_DURATION;
+    poisonTickTimer = POISON_INTERVAL;
+    poisonDamage = Math.min(
+      POISON_MAX_DAMAGE,
+      1 + Math.floor(Math.max(0, stageWave - 1) / 3),
+    );
+  }
+
+  function updatePoison(dt) {
+    if (poisonRemaining <= 0) return;
+    if (!stageClearing || playerHealth <= 0) {
+      poisonRemaining = poisonTickTimer = poisonDamage = 0;
+      return;
+    }
+    poisonRemaining = Math.max(0, poisonRemaining - dt);
+    poisonTickTimer -= dt;
+    while (poisonTickTimer <= 0 && poisonRemaining > 0 && playerHealth > 0) {
+      damageLocalPlayer(poisonDamage, '#a8e35e', 0, 1.5);
+      poisonTickTimer += POISON_INTERVAL;
+    }
+    if (poisonRemaining <= 0) {
+      poisonTickTimer = 0;
+      poisonDamage = 0;
+    }
+  }
+
   function applyEnemyAttackToLocalPlayer(enemy) {
     if (!stageClearing || playerHealth <= 0 || enemy.dead ||
         enemy.state !== 'attack' || enemy.attackHitPlayer) return;
     const activeWindow = enemy.type === 'slime'
       ? enemy.t >= 0.28 && enemy.t <= 0.44
-      : enemy.t <= 0.14;
+      : enemy.type === 'bat'
+        ? enemy.t >= 0.18 && enemy.t <= 0.32
+        : enemy.t <= 0.14;
     const multiplayer = window.MULTIPLAYER;
     const localId = multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
     if (!activeWindow || enemy.attackTarget !== localId) return;
@@ -946,17 +1037,8 @@
 
     enemy.attackHitPlayer = true;
     if (playerInvulnerability > 0) return;
-    playerHealth = Math.max(0, playerHealth - enemy.damage);
-    playerInvulnerability = 0.9;
-    shake = Math.max(shake, 4);
-    spark(local.x, local.y - PLAYER_H * 0.5, '#ff7373', 7);
-    if (playerHealth <= 0) {
-      addLocalPlayerDissolve(local);
-      local.state = 'idle'; local.t = 0; local.vx = local.vy = 0;
-      local.chargeT = 0; local.chargeRatio = 0; local.pendingRelease = false;
-      mouseHeld = false; mousePending = false; pressTarget = null;
-      queue.attack = queue.dash = 0;
-    }
+    damageLocalPlayer(enemy.damage, '#ff7373', 0.9, 4);
+    if (enemy.type === 'bat' && playerHealth > 0) applyBatPoison();
   }
 
   function showStageSummary() {
@@ -964,6 +1046,7 @@
     stageEnding = true;
     stagePhase = 'summary';
     stageEndDelay = 1.4; // wait for death dissolve animation
+    shake = 0;
   }
 
   function showStageSummaryNow() {
@@ -1075,7 +1158,12 @@
         }
       } else {
         e.t += dt;
-        if (e.t < 0.14) { e.x += e.facing * 46 * dt; e.y += (dy / dist) * 30 * dt; }
+        const lungeDuration = e.type === 'bat' ? 0.18 : 0.14;
+        const lungeSpeed = e.type === 'bat' ? 230 : 46;
+        if (e.t < lungeDuration) {
+          e.x += e.facing * lungeSpeed * dt;
+          e.y += (dy / dist) * (e.type === 'bat' ? 120 : 30) * dt;
+        }
         if (e.t >= 0.5) {
           e.state = 'chase'; e.t = 0; e.cd = 1.05;
           e.attackTarget = null; e.attackHitPlayer = false;
@@ -1435,6 +1523,7 @@
       mouseHeld = false; mousePending = false;
       pressTarget = null;
       keys['KeyW']=keys['KeyA']=keys['KeyS']=keys['KeyD']=keys['ArrowUp']=keys['ArrowDown']=keys['ArrowLeft']=keys['ArrowRight']=false;
+      shake = Math.max(0, shake - dt * 22);
       return;
     }
     if (stageEndDelay > 0) {
@@ -1444,6 +1533,7 @@
       mouseHeld = false; mousePending = false;
       pressTarget = null;
       keys['KeyW']=keys['KeyA']=keys['KeyS']=keys['KeyD']=keys['ArrowUp']=keys['ArrowDown']=keys['ArrowLeft']=keys['ArrowRight']=false;
+      shake = Math.max(0, shake - dt * 22);
       for (let i = deathFx.length - 1; i >= 0; i--) {
         deathFx[i].life += dt;
         if (deathFx[i].life >= deathFx[i].max) deathFx.splice(i, 1);
@@ -1461,12 +1551,19 @@
       if (stageEndDelay <= 0) showStageSummaryNow();
       return;
     }
+    // Failsafe: if ending was triggered but delay got lost, show summary.
+    if (stageClearing && stageEnding && !stageSummary && stageEndDelay <= 0) {
+      shake = Math.max(0, shake - dt * 22);
+      showStageSummaryNow();
+      return;
+    }
     if (freeze > 0) {
       freeze = Math.max(0, freeze - dt);
       shake = Math.max(0, shake - dt * 18);
       return;
     }
     playerInvulnerability = Math.max(0, playerInvulnerability - dt);
+    updatePoison(dt);
     if (stageClearing && playerHealth <= 0) {
       mouseHeld = false; mousePending = false; pressTarget = null;
       queue.attack = queue.dash = 0;
@@ -1698,10 +1795,48 @@
     const attacking = e.state === 'attack';
     const step = attacking ? 0 : (e.state === 'chase' ? Math.round(Math.sin(e.t * 11) * 6) : 0);
     const lean = attacking ? Math.round(Math.min(14, e.t * 90)) : 0;
+    if (e.type === 'bat') {
+      const sprite = MONSTER_SPRITES.bat;
+      const frames = sprite.animations[attacking ? 'attack' : 'fly'];
+      const frame = attacking
+        ? Math.min(frames.length - 1, Math.floor(clamp(e.t / 0.5, 0, 0.999) * frames.length))
+        : Math.floor(e.t * 9) % frames.length;
+      const sourcePath = frames[frame];
+      const sc = e.scale || 1;
+      const w = Math.round(sprite.w * sc), h = Math.round(sprite.h * sc);
+      const key = `bat|${flash ? 1 : 0}|${fx}|${attacking ? 'a' : 'f'}${frame}|${Math.round(sc * 100)}`;
+      let cached = ENEMY_SPRITE[key];
+      if (cached) return cached;
+
+      const canvas = makeCanvas(w, h);
+      const imageContext = canvas.getContext('2d');
+      const source = MONSTER_IMG[sourcePath];
+      if (source && source.complete && source.naturalWidth > 0) {
+        imageContext.save();
+        imageContext.translate(fx > 0 ? 0 : w, 0);
+        imageContext.scale(fx > 0 ? 1 : -1, 1);
+        imageContext.drawImage(source, 0, 0, sprite.w, sprite.h, 0, 0, w, h);
+        if (flash) {
+          imageContext.globalCompositeOperation = 'source-atop';
+          imageContext.fillStyle = '#fff';
+          imageContext.fillRect(0, 0, w, h);
+        }
+        imageContext.restore();
+      }
+      cached = {
+        img: canvas,
+        x0: -Math.round(sprite.anchor.x * sc),
+        y0: -Math.round(sprite.anchor.y * sc),
+        lean: 0,
+      };
+      ENEMY_SPRITE[key] = cached;
+      return cached;
+    }
     if (e.type === 'slime') {
-      const frameList = SLIME.walk;
+      const slime = MONSTER_SPRITES.slime;
+      const frameList = slime.animations.walk;
       const nF = frameList.length;
-      const idleFrame = SLIME.idle[0];
+      const idleFrame = slime.animations.idle[0];
       let fi = 0, useIdle = false, animKey = 'i', hopLift = 0;
       if (e.state === 'attack') {
         // Attack: giữ frame đầu (gồng) -> chạy frames thật nhanh (húc) -> chạy ngược về frame đầu (hồi)
@@ -1731,15 +1866,15 @@
       let s = ENEMY_SPRITE[key];
       if (s) return s;
       const sc = e.scale || 1;
-      const w = Math.round(SLIME.w * sc), h = Math.round(SLIME.h * sc);
-      const ax = Math.round(SLIME.anchor.x * sc), ay = Math.round(SLIME.anchor.y * sc);
+      const w = Math.round(slime.w * sc), h = Math.round(slime.h * sc);
+      const ax = Math.round(slime.anchor.x * sc), ay = Math.round(slime.anchor.y * sc);
       const c = makeCanvas(w, h);
       const g = c.getContext('2d');
-      const src = (useIdle ? (SLIME_IMG[idleFrame] || SLIME_IMG[frameList[0]]) : (SLIME_IMG[frameList[fi]] || SLIME_IMG[idleFrame]));
+      const src = (useIdle ? (MONSTER_IMG[idleFrame] || MONSTER_IMG[frameList[0]]) : (MONSTER_IMG[frameList[fi]] || MONSTER_IMG[idleFrame]));
       if (src && src.complete && src.naturalWidth > 0) {
         g.save();
         g.translate(fx > 0 ? 0 : w, 0); g.scale(fx > 0 ? 1 : -1, 1);
-        g.drawImage(src, 0, 0, SLIME.w, SLIME.h, 0, 0, w, h);
+        g.drawImage(src, 0, 0, slime.w, slime.h, 0, 0, w, h);
         if (flash) {
           g.globalCompositeOperation = 'source-atop';
           g.fillStyle = '#fff';
@@ -2300,8 +2435,67 @@
     ctx.restore();
   }
 
+  function drawStageSummary() {
+    if (!stageSummary) return;
+    const { x, y, w, h } = STAGE_SUMMARY_PANEL;
+    const button = getSummaryButton();
+    ctx.save();
+    ctx.fillStyle = 'rgba(4,7,12,.82)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = '#101827';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#d6b46a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    ctx.strokeStyle = 'rgba(116,142,176,.78)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 8.5, y + 8.5, w - 17, h - 17);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 22px "Silkscreen", monospace';
+    ctx.fillStyle = '#f2ead8';
+    ctx.fillText('RUN OVER', x + w / 2, y + 38);
+    ctx.font = '400 10px "Silkscreen", monospace';
+    ctx.fillStyle = '#ff8585';
+    ctx.fillText('ALL PARTY MEMBERS DOWN', x + w / 2, y + 65);
+
+    ctx.strokeStyle = 'rgba(214,180,106,.45)';
+    ctx.beginPath();
+    ctx.moveTo(x + 28, y + 84);
+    ctx.lineTo(x + w - 28, y + 84);
+    ctx.stroke();
+
+    const stats = [
+      ['WAVE REACHED', stageSummary.waveReached],
+      ['WAVES CLEARED', stageSummary.wavesCleared],
+      ['ENEMIES DEFEATED', stageSummary.kills],
+    ];
+    stats.forEach(([label, value], index) => {
+      const rowY = y + 108 + index * 36;
+      ctx.textAlign = 'left';
+      ctx.font = '400 10px "Silkscreen", monospace';
+      ctx.fillStyle = '#b7c1d1';
+      ctx.fillText(label, x + 28, rowY);
+      ctx.textAlign = 'right';
+      ctx.font = '700 14px "Silkscreen", monospace';
+      ctx.fillStyle = '#d6b46a';
+      ctx.fillText(String(value), x + w - 28, rowY);
+    });
+
+    ctx.fillStyle = '#d6b46a';
+    ctx.fillRect(button.x, button.y, button.w, button.h);
+    ctx.fillStyle = '#101827';
+    ctx.fillRect(button.x + 3, button.y + 3, button.w - 6, button.h - 6);
+    ctx.textAlign = 'center';
+    ctx.font = '700 10px "Silkscreen", monospace';
+    ctx.fillStyle = '#f2ead8';
+    ctx.fillText('RETURN TO LOBBY', button.x + button.w / 2, button.y + button.h / 2);
+    ctx.restore();
+  }
+
   function render() {
-    const sh = a.state === 'stow' ? 0 : shake; // lúc thu cung: không rung, đỡ loạn
+    const sh = stageEnding || stageSummary || a.state === 'stow' ? 0 : shake;
     const sx = (Math.random() - .5) * sh * 2;
     const sy = (Math.random() - .5) * sh * 2;
     ctx.save();
@@ -2368,15 +2562,24 @@
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.font = '700 18px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 18px "Silkscreen", monospace';
       ctx.fillStyle = 'rgba(0,0,0,.35)';
-      ctx.fillText('M?N ' + stageWave, VIEW_W / 2 + 1, 17);
+      ctx.fillText('WAVE ' + stageWave, VIEW_W / 2 + 1, 17);
       ctx.fillStyle = '#f2ead8';
-      ctx.fillText('M?N ' + stageWave, VIEW_W / 2, 16);
+      ctx.fillText('WAVE ' + stageWave, VIEW_W / 2, 16);
       if (stagePhase === 'intermission' && stageTransition > 0) {
-        ctx.font = '12px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '400 10px "Silkscreen", monospace';
         ctx.fillStyle = '#d6b46a';
-        ctx.fillText('M?n ti?p theo trong ' + Math.ceil(stageTransition), VIEW_W / 2, 40);
+        ctx.fillText('NEXT WAVE IN ' + Math.ceil(stageTransition), VIEW_W / 2, 40);
+      }
+      if (poisonRemaining > 0 && playerHealth > 0) {
+        ctx.font = '400 9px "Silkscreen", monospace';
+        ctx.fillStyle = '#a8e35e';
+        ctx.fillText(
+          `POISONED -${poisonDamage} HP / 1.5S (${Math.ceil(poisonRemaining)}S)`,
+          VIEW_W / 2,
+          60,
+        );
       }
       ctx.restore();
     }
@@ -2385,6 +2588,7 @@
     drawTouchControls();
     drawSettingsButton();
     drawSettingsPanel();
+    drawStageSummary();
   }
 
   /* ---------------- loop ---------------- */
