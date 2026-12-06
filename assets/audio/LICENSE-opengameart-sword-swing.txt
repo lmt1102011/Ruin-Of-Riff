@@ -1,0 +1,6 @@
+Asset: Sword Swing
+Creator: DavidW
+Source: https://opengameart.org/content/sword-swing
+License: OGA-BY 4.0
+License information: https://opengameart.org/content/oga-by-40-faq
+License text: https://opengameart.org/sites/default/files/archive/oga-by-40.txt

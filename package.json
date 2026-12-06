@@ -1,0 +1,11 @@
+{
+  "name": "swordsman-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs"
+  },
+  "dependencies": {
+    "peerjs": "1.5.5"
+  }
+}

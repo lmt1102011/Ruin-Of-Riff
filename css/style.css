@@ -1,0 +1,139 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+@font-face {
+  font-family: "Silkscreen";
+  src: url("../assets/fonts/silkscreen-regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("../assets/fonts/silkscreen-bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+html, body { width: 100%; height: 100%; overflow: hidden; background: #080610; }
+body {
+  display: flex; align-items: center; justify-content: center;
+  font-family: "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif;
+  touch-action: none; user-select: none;
+}
+#game, #menu {
+  display: block;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  background: #100c1c;
+  box-shadow: 0 0 60px rgba(0,0,0,.8);
+}
+#game { image-rendering: pixelated; }
+#menu {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  image-rendering: auto;
+}
+#fullscreen-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 8, 14, .92);
+  color: #f2ead8;
+  font-family: "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif;
+  text-align: center;
+}
+#fullscreen-gate.is-visible { display: grid; }
+.fullscreen-gate__panel {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  max-width: 420px;
+}
+.fullscreen-gate__panel p { font-size: 22px; font-weight: 700; }
+.fullscreen-gate__panel button {
+  padding: 14px 22px;
+  border: 2px solid #d6b46a;
+  background: #182238;
+  color: #f2ead8;
+  font: 700 12px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif;
+  cursor: pointer;
+}
+.fullscreen-gate__panel button:hover { background: #25334b; }
+.fullscreen-gate__panel small { color: #b9ab8f; font-size: 13px; }
+#social-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: none;
+  place-items: center;
+  padding: 20px;
+  background: rgba(5, 8, 14, .82);
+  color: #f2ead8;
+  font-family: "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif;
+}
+#social-dialog.is-visible { display: grid; }
+.social-dialog__panel {
+  width: min(440px, 100%);
+  padding: 26px;
+  border: 3px solid #d6b46a;
+  outline: 1px solid rgba(116,142,176,.8);
+  outline-offset: -9px;
+  background: #101827;
+  box-shadow: 0 0 0 6px rgba(5,8,14,.9);
+}
+.social-dialog__panel h2 {
+  margin-bottom: 14px;
+  color: #f2ead8;
+  font-size: 15px;
+  text-align: center;
+}
+.social-dialog__message {
+  margin-bottom: 20px;
+  color: #b9ab8f;
+  font-size: 10px;
+  line-height: 1.8;
+}
+.social-dialog__panel label {
+  display: block;
+  margin-bottom: 8px;
+  color: #d6b46a;
+  font-size: 9px;
+}
+.social-dialog__panel input {
+  width: 100%;
+  padding: 12px;
+  border: 2px solid #56647a;
+  outline: none;
+  background: #080e19;
+  color: #f2ead8;
+  font: 12px "Silkscreen", monospace;
+}
+.social-dialog__panel input:focus-visible { border-color: #d6b46a; }
+.social-dialog__error {
+  min-height: 18px;
+  margin-top: 8px;
+  color: #ff8585;
+  font-size: 9px;
+}
+.social-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.social-dialog__actions button {
+  padding: 10px 12px;
+  border: 1px solid #d6b46a;
+  background: #182238;
+  color: #f2ead8;
+  font: 10px "Silkscreen", monospace;
+  cursor: pointer;
+}
+.social-dialog__actions button:hover { background: #25334b; }
+.social-dialog__actions button:focus-visible {
+  outline: 2px solid #fff1bd;
+  outline-offset: 3px;
+}
