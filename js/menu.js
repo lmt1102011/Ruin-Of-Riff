@@ -265,12 +265,12 @@
     panel: 'rgba(14,18,28,.62)',
   };
   const F = {
-    xs: '11px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif',
-    sm: '12px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif',
-    ui: '13px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif',
-    title: '700 20px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif',
-    name: '700 24px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif',
-    party: '700 13px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif',
+    xs: '11px "Segoe UI", Tahoma, Arial, sans-serif',
+    sm: '12px "Segoe UI", Tahoma, Arial, sans-serif',
+    ui: '13px "Segoe UI", Tahoma, Arial, sans-serif',
+    title: '700 20px "Segoe UI", Tahoma, Arial, sans-serif',
+    name: '700 24px "Segoe UI", Tahoma, Arial, sans-serif',
+    party: '700 13px "Segoe UI", Tahoma, Arial, sans-serif',
   };
   const chars = {
     swordsman: { name: 'KIẾM SĨ', cls: 'Swordsman', lv: 12, rank: 'BẬC I', manifest: M, prefix: 's' },
@@ -396,7 +396,7 @@
     if (onlinePromise) return onlinePromise;
     onlinePromise = (async () => {
       const mp = window.MULTIPLAYER;
-      if (!mp) { notif = 'Multiplayer chưa sẵn sàng.'; return false; }
+      if (!mp) { notif = 'Multiplayer ch?a s?n s?ng.'; return false; }
       if (mp.connected) {
         if (!mp.room) {
           try { await mp.createRoom(); } catch (e) { /* may already be in room */ }
@@ -408,12 +408,12 @@
       try { name = name || localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
       if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
         const entered = await askSocialInput({
-          title: 'TÊN NHÂN VẬT',
-          message: 'Tên này sẽ hiển thị trong sảnh và dùng để bạn bè mời bạn vào phòng P2P.',
-          label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
-          placeholder: 'Nhập tên nhân vật',
+      title: 'T?N NH?N V?T',
+          message: 'T?n n?y s? hi?n th? trong s?nh v? d?ng ?? b?n b? m?i b?n v?o ph?ng P2P.',
+      label: 'T?N HI?N TH? (2-16 K? T?)',
+      placeholder: 'Nh?p t?n nh?n v?t',
           initial: name || 'Player',
-          submit: 'KẾT NỐI',
+          submit: 'K?T N?I',
         });
         if (!entered) return false;
         name = entered;
@@ -430,7 +430,7 @@
         notif = 'Online: ' + playerName;
         return true;
       } catch (err) {
-        notif = err && err.message ? err.message : 'Không kết nối được multiplayer.';
+        notif = err && err.message ? err.message : 'Kh?ng k?t n?i ???c multiplayer.';
         return false;
       }
     })().finally(() => { onlinePromise = null; });
@@ -570,7 +570,7 @@
     screen = 'lobby';
     modeOpen = characterOpen = outfitOpen = false;
     hover = press = null;
-    notif = 'Ch?o ' + playerName + '!';
+      notif = 'Ch?o ' + playerName + '!';
   }
 
   async function processInviteQueue() {
@@ -824,7 +824,7 @@
 
     ctx.textAlign = 'right';
     ctx.fillStyle = C.text;
-    ctx.font = '700 14px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 14px "Segoe UI", Tahoma, Arial, sans-serif';
     let storedName = '';
     try { storedName = localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
     const displayName = (window.MULTIPLAYER && window.MULTIPLAYER.playerName) || playerName || storedName || 'PLAYER';
@@ -1034,7 +1034,7 @@
 
     ctx.textAlign = 'right';
     ctx.fillStyle = C.text;
-    ctx.font = '700 14px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 14px "Segoe UI", Tahoma, Arial, sans-serif';
     let storedName = '';
     try { storedName = localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
     const displayName = (window.MULTIPLAYER && window.MULTIPLAYER.playerName) || playerName || storedName || 'PLAYER';
@@ -1177,7 +1177,7 @@
       ctx.strokeRect(x + 16.5, ry + 8.5, 27, 27);
       ctx.textAlign = 'center';
       ctx.fillStyle = row.empty ? C.muted : row.invited ? C.muted : C.gold;
-      ctx.font = '700 13px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 13px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText(row.empty ? '+' : row.invited ? '!' : (row.hero === 'archer' ? 'A' : 'S'), x + 30, ry + 27);
       ctx.textAlign = 'left';
       ctx.fillStyle = row.empty ? 'rgba(242,234,216,.42)' : C.text;
@@ -1195,17 +1195,17 @@
         ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
         ctx.textAlign = 'center';
         ctx.fillStyle = hot ? C.text : C.gold;
-        ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillText('+ MỜI', b.x + b.w / 2, b.y + 13);
       } else if (row.self) {
         ctx.textAlign = 'right';
         ctx.fillStyle = '#7ccf95';
-        ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillText('SẴN SÀNG', x + w - 14, ry + 27);
       } else if (row.invited) {
         ctx.textAlign = 'right';
         ctx.fillStyle = C.muted;
-        ctx.font = '700 8px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillText('CHỜ', x + w - 14, ry + 27);
       }
     });
@@ -1215,7 +1215,7 @@
     ctx.strokeStyle = C.gold;
     ctx.strokeRect(joinRoomRect.x + .5, joinRoomRect.y + .5, joinRoomRect.w - 1, joinRoomRect.h - 1);
     ctx.fillStyle = C.text;
-    ctx.font = '700 8px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('VÀO PHÒNG', joinRoomRect.x + joinRoomRect.w / 2, joinRoomRect.y + 13);
     ctx.fillStyle = copyHot ? 'rgba(214,180,106,.28)' : 'rgba(116,142,176,.16)';
@@ -1260,7 +1260,7 @@
     if (name) {
       ctx.save();
       ctx.textAlign = 'center';
-      ctx.font = '700 10px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
       const label = name.length > 14 ? name.slice(0, 13) + '…' : name;
       const tw = ctx.measureText(label).width;
       const labelBaseline = footY + bob + 18;
@@ -1330,7 +1330,7 @@
       pxPanel(x, y, w, h, 'rgba(11,17,29,.97)', hot || selected === card.key ? 'rgba(214,180,106,.85)' : 'rgba(116,142,176,.55)');
       if (selected === card.key) {
         ctx.fillStyle = C.gold;
-        ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillText('ĐANG CHỌN', x + w / 2, y + 24);
       }
 
@@ -1359,7 +1359,7 @@
       ctx.strokeStyle = hot || selected === card.key ? C.gold : 'rgba(214,180,106,.4)';
       ctx.strokeRect(x + 24.5, y + h - 37.5, w - 49, 23);
       ctx.fillStyle = C.text;
-      ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText('CHỌN NHÂN VẬT', cx, y + h - 22);
     }
 
@@ -1380,7 +1380,7 @@
     Object.keys(colorOptions).forEach((key, row) => {
       const y = 199 + row * 64;
       ctx.fillStyle = C.muted;
-      ctx.font = '700 10px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText(colorLabels[key], outfitPanel.x + 24, y);
       colorOptions[key].forEach((color, column) => {
         const r = outfitColorRects().find(item => item.key === key && item.color === color);
@@ -1393,7 +1393,7 @@
         ctx.strokeRect(r.x + .5, r.y + .5, r.w - 1, r.h - 1);
         if (active) {
           ctx.fillStyle = '#101827';
-          ctx.font = '700 11px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+          ctx.font = '700 11px "Segoe UI", Tahoma, Arial, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillText('✓', r.x + r.w / 2, r.y + 23);
           ctx.textAlign = 'left';
@@ -1402,7 +1402,7 @@
     });
 
     ctx.fillStyle = C.dim;
-    ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('XEM TRƯỚC', 686, 177);
     const c = chars[selected], frame = c.manifest.anims.idle.frames[0];
@@ -1430,7 +1430,7 @@
     ctx.strokeStyle = C.gold;
     ctx.strokeRect(rect.x + .5, rect.y + .5, rect.w - 1, rect.h - 1);
     ctx.fillStyle = C.text;
-    ctx.font = '700 13px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 13px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('X', rect.x + rect.w / 2, rect.y + 18);
   }
@@ -1440,10 +1440,10 @@
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = C.gold;
-    ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText('SELECTED MODE', x, y + 14);
     ctx.fillStyle = C.text;
-    ctx.font = '700 16px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = '700 16px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText(currentMode().name, x, y + 40);
     ctx.restore();
   }
