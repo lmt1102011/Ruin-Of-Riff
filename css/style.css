@@ -58,7 +58,7 @@ body {
   border: 2px solid #d6b46a;
   background: #182238;
   color: #f2ead8;
-  font: 700 12px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif;
+  font: 700 12px "Segoe UI", Tahoma, Arial, sans-serif;
   cursor: pointer;
 }
 .fullscreen-gate__panel button:hover { background: #25334b; }
@@ -109,7 +109,7 @@ body {
   outline: none;
   background: #080e19;
   color: #f2ead8;
-  font: 12px "Silkscreen", monospace;
+  font: 12px "Segoe UI", Tahoma, Arial, sans-serif;
 }
 .social-dialog__panel input:focus-visible { border-color: #d6b46a; }
 .social-dialog__error {
@@ -129,7 +129,7 @@ body {
   border: 1px solid #d6b46a;
   background: #182238;
   color: #f2ead8;
-  font: 10px "Silkscreen", monospace;
+  font: 10px "Segoe UI", Tahoma, Arial, sans-serif;
   cursor: pointer;
 }
 .social-dialog__actions button:hover { background: #25334b; }

@@ -1754,7 +1754,7 @@
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#f2ead8';
-    ctx.font = '700 10px "Silkscreen", monospace';
+    ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText(`WAVE ${String(stageWave).padStart(2, '0')}`, x + 12, y + 16);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#d8d1c3';
@@ -1763,7 +1763,7 @@
     ctx.fillRect(x + 12, y + 30, w - 24, 8);
     ctx.fillStyle = healthRatio > 0.5 ? '#7bd35a' : healthRatio > 0.25 ? '#ffd35a' : '#ff5d73';
     ctx.fillRect(x + 12, y + 30, Math.round((w - 24) * healthRatio), 8);
-    ctx.font = '8px "Silkscreen", monospace';
+    ctx.font = '8px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.textAlign = 'center';
     if (playerHealth <= 0) {
       ctx.fillStyle = '#ff8585';
@@ -1819,7 +1819,7 @@
       ctx.fillRect(thumbX - 3 * unit, thumbY - 3 * unit, 6 * unit, 6 * unit);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `700 ${9 * unit}px "Silkscreen", monospace`;
+      ctx.font = `700 ${9 * unit}px "Segoe UI", Tahoma, Arial, sans-serif`;
       ctx.fillStyle = '#f2ead8';
       ctx.fillText(label, x, y + r + 14 * unit);
       ctx.restore();
@@ -1878,13 +1878,13 @@
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f2ead8';
-    ctx.font = '700 17px "Silkscreen", monospace';
+    ctx.font = '700 17px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText('CÀI ĐẶT', x + w / 2, y + 34);
     ctx.fillStyle = 'rgba(214,180,106,.55)';
     ctx.fillRect(x + 24, y + 58, w - 48, 2);
     ctx.textAlign = 'left';
     ctx.fillStyle = '#b9ab8f';
-    ctx.font = '700 10px "Silkscreen", monospace';
+    ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText('ÂM LƯỢNG', x + 34, y + 91);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#f2ead8';
@@ -1909,18 +1909,18 @@
       SETTINGS_EXIT.w - 1, SETTINGS_EXIT.h - 1);
     ctx.fillStyle = '#f2ead8';
     ctx.textAlign = 'center';
-    ctx.font = '700 10px "Silkscreen", monospace';
+    ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText('THOÁT VỀ SẢNH', SETTINGS_EXIT.x + SETTINGS_EXIT.w / 2,
       SETTINGS_EXIT.y + SETTINGS_EXIT.h / 2);
     if (settingsNotice) {
       ctx.fillStyle = '#ff8585';
-      ctx.font = '8px "Silkscreen", monospace';
+      ctx.font = '8px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText(settingsNotice.slice(0, 44), x + w / 2, y + h - 13);
     }
     ctx.fillStyle = '#d6b46a';
     ctx.fillRect(SETTINGS_CLOSE.x, SETTINGS_CLOSE.y, SETTINGS_CLOSE.w, SETTINGS_CLOSE.h);
     ctx.fillStyle = '#101827';
-    ctx.font = '700 13px "Silkscreen", monospace';
+    ctx.font = '700 13px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillText('X', SETTINGS_CLOSE.x + SETTINGS_CLOSE.w / 2, SETTINGS_CLOSE.y + SETTINGS_CLOSE.h / 2);
     ctx.restore();
   }
@@ -2023,7 +2023,7 @@
       remotePlayerHealth.set(remote.id, down ? 0 : remote.health);
       if (down) {
         ctx.save();
-        ctx.font = '10px "Silkscreen", monospace';
+        ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = '#ff8585';
@@ -2034,7 +2034,7 @@
       if (manifest === A) {
         drawRemoteArcher(remote);
         ctx.save();
-        ctx.font = '10px "Silkscreen", monospace';
+        ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = '#f2ead8';
@@ -2054,7 +2054,7 @@
       drawHeroSprite(remote, remote.x, remote.y, remote.facing, frameDir, weaponDir,
         LAYER_ORDER, 0, 1, manifest, remote.palette);
       ctx.save();
-      ctx.font = '10px "Silkscreen", monospace';
+      ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = '#f2ead8';

@@ -1,4 +1,4 @@
-// Menu + Lobby: ưu tiên asset pixel có sẵn, bỏ khung bo tròn/chú thích thừa.
+// Menu + Lobby: ưu tiên asset pixel có sẵn, bỏ khung bo tròn/chữ thừa.
 (() => {
   const overlay = !!document.getElementById('menu');
   const canvas = document.getElementById(overlay ? 'menu' : 'game');
@@ -202,18 +202,11 @@
   preloadManifest(M, 's');
   preloadManifest(A, 'a');
 
-  let pixelFontReady = false;
-  Promise.all([
-    document.fonts.load('400 12px "Silkscreen"'),
-    document.fonts.load('700 12px "Silkscreen"'),
-  ]).then(() => {
-    pixelFontReady = true;
-  }).catch(error => {
-    console.error('Unable to load the local Silkscreen font.', error);
-    pixelFontReady = true;
-  });
-  // Never block menu on font loading.
-  setTimeout(() => { pixelFontReady = true; }, 1200);
+  let pixelFontReady = true;
+  // UI uses Vietnamese-safe fonts; Silkscreen is optional decorative only.
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('700 12px "Silkscreen"').catch(() => {});
+  }
 
   const imgs = [bg, lobbyBg, plat, mono, logoTitle, playImg, ...Object.values(ui), ...modePanels, ...Object.values(charImgs)];
   let ready = 0;
@@ -244,7 +237,7 @@
     coat: ['#5579b8', '#b64f58', '#548b69', '#bd9144'],
     belt: ['#956341', '#565b68', '#8a4c91', '#497d89'],
   };
-  const colorLabels = { coat: 'ÁO CHOÀNG', belt: 'DÂY NỊT' };
+  const colorLabels = { coat: 'ÁO CHOÀNG', belt: 'DÂY NỊT', hand: 'GĂNG TAY', shoe: 'GIÀY' };
   let outfitColors = { ...window.SPRITE_APPEARANCE.defaults };
   try {
     const savedColors = JSON.parse(localStorage.getItem('swordsman.outfit') || 'null');
@@ -396,7 +389,7 @@
     if (onlinePromise) return onlinePromise;
     onlinePromise = (async () => {
       const mp = window.MULTIPLAYER;
-      if (!mp) { notif = 'Multiplayer ch?a s?n s?ng.'; return false; }
+      if (!mp) { notif = 'Multiplayer chưa sẵn sàng.'; return false; }
       if (mp.connected) {
         if (!mp.room) {
           try { await mp.createRoom(); } catch (e) { /* may already be in room */ }
@@ -408,12 +401,12 @@
       try { name = name || localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
       if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
         const entered = await askSocialInput({
-      title: 'T?N NH?N V?T',
-          message: 'T?n n?y s? hi?n th? trong s?nh v? d?ng ?? b?n b? m?i b?n v?o ph?ng P2P.',
-      label: 'T?N HI?N TH? (2-16 K? T?)',
-      placeholder: 'Nh?p t?n nh?n v?t',
+          title: 'TÊN NHÂN VẬT',
+          message: 'Tên này sẽ hiển thị trong sảnh và dùng để bạn bè mời bạn vào phòng P2P.',
+          label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
+          placeholder: 'Nhập tên nhân vật',
           initial: name || 'Player',
-          submit: 'K?T N?I',
+          submit: 'KẾT NỐI',
         });
         if (!entered) return false;
         name = entered;
@@ -430,7 +423,7 @@
         notif = 'Online: ' + playerName;
         return true;
       } catch (err) {
-        notif = err && err.message ? err.message : 'Kh?ng k?t n?i ???c multiplayer.';
+        notif = err && err.message ? err.message : 'Không kết nối được multiplayer.';
         return false;
       }
     })().finally(() => { onlinePromise = null; });
@@ -465,10 +458,10 @@
       if (!name) {
         name = await askSocialInput({
           title: 'MỜI NGƯỜI CHƠI',
-          message: 'Người chơi cần đang mở game và dùng đúng tên này. Dữ liệu trận truyền trực tiếp P2P.',
-          label: 'TÊN NGƯỜI CHƠI',
-          placeholder: 'Nhập tên bạn bè',
-          submit: 'GỬI LỜI MỜI',
+        message: 'Người chơi cần đang mở game và dùng đúng tên này. Dữ liệu truyền trực tiếp P2P.',
+        label: 'TÊN NGƯỜI CHƠI',
+        placeholder: 'Nhập tên bạn bè',
+        submit: 'GỬI LỜI MỜI',
         });
       }
       if (!name) return;
@@ -496,11 +489,11 @@
     while (true) {
       if (!code) {
         code = await askSocialInput({
-          title: 'VÀO PHÒNG',
-          message: 'Nhập mã phòng bạn bè đã chia sẻ.',
-          label: 'MÃ PHÒNG',
-          placeholder: 'Mã phòng P2P',
-          submit: 'VÀO PHÒNG',
+        title: 'VÀO PHÒNG',
+        message: 'Nhập mã phòng bạn bè đã chia sẻ.',
+        label: 'MÃ PHÒNG',
+        placeholder: 'Mã phòng P2P',
+        submit: 'VÀO PHÒNG',
         });
       }
       if (!code) return;
@@ -517,7 +510,7 @@
           message: error.message,
           label: 'MÃ PHÒNG',
           placeholder: 'Mã phòng P2P',
-          initial: code,
+          initial: name,
           submit: 'THỬ LẠI',
         });
       }
@@ -532,15 +525,15 @@
     }
     const code = window.MULTIPLAYER && window.MULTIPLAYER.room && window.MULTIPLAYER.room.code;
     if (!code) {
-      notif = 'Ch?a c? m? ph?ng.';
+      notif = 'Chưa có mã phòng.';
       return;
     }
     try {
       await navigator.clipboard.writeText(code);
-      notif = '?? sao ch?p m? ph?ng.';
+      notif = 'Đã sao chép mã phòng.';
     } catch (error) {
       console.error('Unable to copy the room code.', error);
-      notif = 'M? ph?ng: ' + code;
+      notif = 'Mã phòng: ' + code;
     }
   }
 
@@ -548,17 +541,17 @@
     let name = playerName || '';
     try { name = name || localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
     const entered = await askSocialInput({
-      title: 'T?N NH?N V?T',
-      message: 'Nh?p t?n ?? hi?n th? trong s?nh.',
-      label: 'T?N HI?N TH? (2-16 K? T?)',
-      placeholder: 'Nh?p t?n nh?n v?t',
+      title: 'TÊN NHÂN VẬT',
+      message: 'Nhập tên để hiển thị trong sảnh.',
+      label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
+      placeholder: 'Nhập tên nhân vật',
       initial: name || '',
-      submit: 'V?O S?NH',
+      submit: 'VÀO SẢNH',
     });
     if (entered === null) return; // user cancelled
     name = entered.trim();
     if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
-      notif = 'T?n kh?ng h?p l? (2-16 k? t?).';
+      notif = 'Tên không hợp lệ (2-16 ký tự).';
       return;
     }
     playerName = name;
@@ -570,7 +563,7 @@
     screen = 'lobby';
     modeOpen = characterOpen = outfitOpen = false;
     hover = press = null;
-      notif = 'Ch?o ' + playerName + '!';
+    notif = 'Chào ' + playerName + '!';
   }
 
   async function processInviteQueue() {
@@ -580,22 +573,22 @@
       while (inviteQueue.length) {
         const invitation = inviteQueue.shift();
         const accepted = await askSocialConfirmation({
-          title: 'L?I M?I V?O PH?NG',
-          message: (invitation.from && invitation.from.name ? invitation.from.name : 'Ng??i ch?i') + ' m?i b?n v?o ph?ng. K?t n?i s? truy?n tr?c ti?p P2P.',
-          accept: 'CH?P NH?N',
-          cancel: 'H?Y',
+          title: 'LỜI MỜI VÀO PHÒNG',
+          message: (invitation.from && invitation.from.name ? invitation.from.name : 'Người chơi') + ' mời bạn vào phòng. Kết nối sẽ truyền trực tiếp P2P.',
+          accept: 'CHẤP NHẬN',
+          cancel: 'HỦY',
         });
         try {
           if (accepted) {
             await window.MULTIPLAYER.acceptInvite(invitation.invitationId);
             screen = 'lobby';
-            notif = '?? v?o ph?ng.';
+            notif = 'Đã vào phòng.';
             if (window.MULTIPLAYER.room && window.MULTIPLAYER.room.started) launchGame();
           } else {
             await window.MULTIPLAYER.declineInvite(invitation.invitationId);
           }
         } catch (error) {
-          notif = error && error.message ? error.message : 'Kh?ng x? l? ???c l?i m?i.';
+          notif = error && error.message ? error.message : 'Không xử lý được lời mời.';
         }
       }
     } finally {
@@ -606,25 +599,25 @@
   window.addEventListener('multiplayer:event', event => {
     const data = (event && event.detail) || {};
     if (data.type === 'room-created' || data.type === 'room-joined') {
-      notif = 'Ph?ng P2P ?? s?n s?ng.';
+      notif = 'Phòng P2P đã sẵn sàng.';
     } else if (data.type === 'room-update') {
       const count = data.room ? ((data.room.players ? data.room.players.length : 0) + ((data.room.invitedPlayers || []).length)) : 0;
-      notif = 'Th?nh vi?n: ' + count + '/4.';
+      notif = 'Thành viên: ' + count + '/4.';
     } else if (data.type === 'invite-sent') {
-      notif = '?? g?i l?i m?i ??n ' + (data.name || 'ng??i ch?i') + '.';
+      notif = 'Đã gửi lời mời đến ' + (data.name || 'người chơi') + '.';
     } else if (data.type === 'invite-received') {
       inviteQueue.push(data);
       processInviteQueue();
     } else if (data.type === 'player-joined' && data.player) {
-      notif = (data.player.name || 'Ng??i ch?i') + ' ?? v?o s?nh.';
+      notif = (data.player.name || 'Người chơi') + ' đã vào sảnh.';
     } else if (data.type === 'game-start' && screen === 'lobby') {
       launchGame();
     } else if (data.type === 'game-ended') {
       returnToLobby();
     } else if (data.type === 'disconnected' && screen === 'lobby') {
-      notif = 'M?t k?t n?i v?i ch? ph?ng.';
+      notif = 'Mất kết nối với chủ phòng.';
     } else if (data.type === 'signaling-disconnected' && screen === 'lobby') {
-      notif = 'M?t k?t n?i t?n hi?u WebRTC.';
+      notif = 'Mất kết nối tín hiệu WebRTC.';
     }
   });
 
@@ -835,7 +828,7 @@
     ctx.fillStyle = C.gold;
     ctx.fillText('GOLD 1240   GEM 86', W - 24, 60);
 
-    // Icon-only nav: không vẽ chữ thừa bên dưới vì asset đã có sẵn.
+    // Icon-only nav: không vẽ chữ thừa dưới icon; dùng asset có sẵn.
     if (modeOpen && !canSelectMode()) modeOpen = false;
     visibleNavItems().forEach((it, i) => {
       const r = UI.nav(i);
@@ -932,9 +925,9 @@
 
     const rows = Array.from({ length: 4 }, (_, i) => {
       const member = entries[i];
-      if (!member) return { name: 'TR?NG', sub: 'M?i ??ng ??i', empty: true };
+      if (!member) return { name: 'TRỐNG', sub: 'Mời đồng đội', empty: true };
       if (member.invited) {
-        return { name: member.name, sub: '?? G?I L?I M?I', empty: false, invited: true };
+        return { name: member.name, sub: 'ĐÃ GỬI LỜI MỜI', empty: false, invited: true };
       }
       const heroName = member.hero === 'archer' ? 'CUNG TH?' : 'KI?M S?';
       const selfId = (window.MULTIPLAYER && window.MULTIPLAYER.playerId) || 'local';
@@ -980,15 +973,20 @@
         ctx.textAlign = 'center';
         ctx.fillStyle = hot ? C.text : C.gold;
         ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
-        ctx.fillText('+ M?I', b.x + b.w / 2, b.y + 14);
+        ctx.fillText('+ MỜI', b.x + b.w / 2, b.y + 14);
       } else if (row.self) {
         ctx.fillStyle = '#7ccf95';
         ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
-        ctx.fillText('S?N S?NG', x + w - 14, ry + 27);
+        ctx.fillText('SẴN SÀNG', x + w - 14, ry + 27);
       } else if (row.invited) {
         ctx.fillStyle = C.muted;
         ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillText('CH?', x + w - 14, ry + 27);
+      } else if (row.invited) {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = C.muted;
+        ctx.font = '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.fillText('CHỜ', x + w - 14, ry + 27);
       }
     });
 
@@ -1004,7 +1002,7 @@
       ctx.fillStyle = hot ? C.text : C.muted;
       ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
       const shortRoomCode = room && room.code ? room.code.slice(0, 6).toUpperCase() : '';
-      ctx.fillText(roomAction === 'join' ? 'V?O PH?NG' : 'M?: ' + shortRoomCode, roomBtn.x + roomBtn.w / 2, roomBtn.y + 13, roomBtn.w - 6);
+      ctx.fillText(roomAction === 'join' ? 'VÀO PHÒNG' : 'MÃ: ' + shortRoomCode, roomBtn.x + roomBtn.w / 2, roomBtn.y + 13, roomBtn.w - 6);
     }
     ctx.textAlign = 'left';
   }
@@ -1476,11 +1474,11 @@
       ctx.fillStyle = '#0b1018';
       ctx.fillRect(0, 0, W, H);
       ctx.fillStyle = 'rgba(230,220,200,.85)';
-      ctx.font = '16px "Silkscreen", "Segoe UI", Arial, sans-serif';
+      ctx.font = '16px "Segoe UI", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('ĐANG TẢI...', W / 2, H / 2);
       ctx.fillStyle = 'rgba(230,220,200,.45)';
-      ctx.font = '11px "Silkscreen", "Segoe UI", Arial, sans-serif';
+      ctx.font = '11px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText(ready + '/' + imgs.length + ' assets', W / 2, H / 2 + 24);
       ctx.textAlign = 'left';
       return;
