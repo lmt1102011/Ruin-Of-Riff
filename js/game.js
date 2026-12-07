@@ -665,7 +665,7 @@
   const TYPES = {
     slime: { r: 52, h: 92, speed: 72, hp: 2.5, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
     bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
-    goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 78, body: '#6a8a42', eye: '#ffd36a', sprite: true },
+    goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 70, body: '#6a8a42', eye: '#ffd36a', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -1145,7 +1145,7 @@
     const local = hero();
     const targetY = local.y - PLAYER_H * 0.45;
     const hitRange = enemy.type === 'goblin'
-      ? enemy.r + PLAYER_R + 2
+      ? enemy.r + PLAYER_R + 14
       : enemy.r + PLAYER_R + 12;
     if (Math.hypot(enemy.x - local.x, enemy.y - targetY) > hitRange) return;
 
@@ -1357,21 +1357,28 @@
     } else {
       e.cd = Math.max(0, e.cd - dt);
       const dir = (e.type === 'goblin' || e.type === 'bat') ? packAdjust(e, dx, dy, dist) : { x: dx / dist, y: dy / dist };
-      const attackRange = e.type === 'goblin' ? e.range + 10 : e.range;
+      const attackRange = e.type === 'goblin' ? e.range : e.range;
       if (dist <= attackRange) {
         if (e.cd <= 0) {
-          e.state = 'attack'; e.t = 0;
-          e.attackTarget = target.id; e.attackHitPlayer = false;
-          e.atkDx = dir.x; e.atkDy = dir.y;
-          e.facing = dx > 0 ? 1 : -1;
+          // Goblin only commits to attack when close enough to connect.
+          if (e.type === 'goblin' && dist > e.r + PLAYER_R + 14) {
+            e.x += dir.x * e.speed * dt;
+            e.y += dir.y * e.speed * dt;
+            e.state = 'chase'; e.t += dt;
+          } else {
+            e.state = 'attack'; e.t = 0;
+            e.attackTarget = target.id; e.attackHitPlayer = false;
+            e.atkDx = dir.x; e.atkDy = dir.y;
+            e.facing = dx > 0 ? 1 : -1;
+          }
         } else {
           e.t += dt;
           // bats hover/pace in packs; goblins hold position (idle) before next strike
           if (e.type === 'bat') {
             e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.flutter || 0)) * dt;
             e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.flutter || 0)) * dt;
-          } else if (e.type === 'goblin' && dist > e.range - 4) {
-            // inch closer to get in real hit range, but don't lunge-attack
+          } else if (e.type === 'goblin' && dist > e.r + PLAYER_R + 12) {
+            // inch closer so the hit can actually connect, but no lunge-attack
             e.x += dir.x * e.speed * 0.45 * dt;
             e.y += dir.y * e.speed * 0.45 * dt;
           }
