@@ -1137,17 +1137,22 @@
       : enemy.type === 'bat'
         ? enemy.t >= 0.10 && enemy.t <= 0.24
         : enemy.type === 'goblin'
-          ? enemy.t >= 0.28 && enemy.t <= 0.46
+          ? enemy.t >= 0.24 && enemy.t <= 0.48
           : enemy.t <= 0.14;
     const multiplayer = window.MULTIPLAYER;
     const localId = multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
     if (!activeWindow || enemy.attackTarget !== localId) return;
     const local = hero();
-    const targetY = local.y - PLAYER_H * 0.45;
+    // Hurtbox: distance from enemy base point to player's body capsule (feet->upper body).
+    const bodyTop = local.y - PLAYER_H;
+    const bodyBottom = local.y - 4;
+    const closestY = clamp(enemy.y, bodyTop, bodyBottom);
     const hitRange = enemy.type === 'goblin'
-      ? enemy.r + PLAYER_R + 14
-      : enemy.r + PLAYER_R + 12;
-    if (Math.hypot(enemy.x - local.x, enemy.y - targetY) > hitRange) return;
+      ? enemy.r + PLAYER_R + 16
+      : enemy.type === 'bat'
+        ? enemy.r + PLAYER_R + 12
+        : enemy.r + PLAYER_R + 12;
+    if (Math.hypot(enemy.x - local.x, enemy.y - closestY) > hitRange) return;
 
     enemy.attackHitPlayer = true;
     if (playerInvulnerability > 0) return;
