@@ -665,7 +665,7 @@
   const TYPES = {
     slime: { r: 52, h: 92, speed: 72, hp: 2.5, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
     bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
-    goblin: { r: 30, h: 72, speed: 165, hp: 2, range: 62, body: '#6a8a42', eye: '#ffd36a', sprite: true },
+    goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 64, body: '#6a8a42', eye: '#ffd36a', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -1137,7 +1137,7 @@
       : enemy.type === 'bat'
         ? enemy.t >= 0.10 && enemy.t <= 0.24
         : enemy.type === 'goblin'
-          ? enemy.t >= 0.04 && enemy.t <= 0.18
+          ? enemy.t >= 0.28 && enemy.t <= 0.46
           : enemy.t <= 0.14;
     const multiplayer = window.MULTIPLAYER;
     const localId = multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
@@ -1292,16 +1292,15 @@
           e.hopWait = rnd(0.25, 0.55); e.attackTarget = null; e.attackHitPlayer = false;
         }
       } else if (e.type === 'goblin') {
-        // Goblin: fast stab/lunge
+        // Goblin: stop in place, windup (idle), then swing while standing
         e.t += dt;
-        const lungeDuration = 0.10;
-        const recover = 0.22;
-        if (e.t < lungeDuration) {
-          e.x += (e.atkDx || (dx / dist)) * e.speed * 2.4 * dt;
-          e.y += (e.atkDy || (dy / dist)) * e.speed * 2.4 * dt;
-        }
-        if (e.t >= lungeDuration + recover) {
-          e.state = 'chase'; e.t = 0; e.cd = 0.28 + rnd(0, 0.16); // fast follow-up
+        const windup = 0.22;
+        const strike = 0.28;
+        const recover = 0.12;
+        const total = windup + strike + recover;
+        // no movement during attack
+        if (e.t >= total) {
+          e.state = 'chase'; e.t = 0; e.cd = 0.26 + rnd(0, 0.14); // quick follow-up
           e.attackTarget = null; e.attackHitPlayer = false;
         }
       } else {
@@ -1363,10 +1362,10 @@
           e.facing = dx > 0 ? 1 : -1;
         } else {
           e.t += dt;
-          // Goblins/bats hover/pace in packs instead of standing still
-          if (e.type === 'goblin' || e.type === 'bat') {
-            e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.packJitter || e.flutter || 0)) * dt;
-            e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.packJitter || e.flutter || 0)) * dt;
+          // bats hover/pace in packs; goblins hold position (idle) before next strike
+          if (e.type === 'bat') {
+            e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.flutter || 0)) * dt;
+            e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.flutter || 0)) * dt;
           }
         }
       } else {
@@ -1969,16 +1968,21 @@
     if (e.type === 'goblin') {
       const sprite = MONSTER_SPRITES.goblin;
       const moving = e.state === 'chase';
-      const frames = attacking ? sprite.animations.attack : (moving ? sprite.animations.walk : sprite.animations.idle);
-      const frame = attacking
-        ? Math.min(frames.length - 1, Math.floor(clamp(e.t / 0.32, 0, 0.999) * frames.length))
+      const windup = 0.22;
+      const strike = 0.28;
+      const inStrike = attacking && e.t >= windup && e.t < (windup + strike);
+      const inWindup = attacking && e.t < windup;
+      const frames = inStrike ? sprite.animations.attack : (moving ? sprite.animations.walk : sprite.animations.idle);
+      const frame = inStrike
+        ? Math.min(frames.length - 1, Math.floor(clamp((e.t - windup) / strike, 0, 0.999) * frames.length))
         : moving
           ? Math.floor(e.t * 12) % frames.length
           : 0;
       const sourcePath = frames[frame];
-      const sc = (e.scale || 1) * 1.0;
+      const sc = (e.scale || 1) * 1.35;
       const w = Math.round(sprite.w * sc), h = Math.round(sprite.h * sc);
-      const key = `goblin|${flash ? 1 : 0}|${fx}|${attacking ? 'a' : (moving ? 'w' : 'i')}${frame}|${Math.round(sc * 100)}`;
+      const animKey = inStrike ? 'a' : (moving ? 'w' : 'i');
+      const key = `goblin|${flash ? 1 : 0}|${fx}|${animKey}${frame}|${Math.round(sc * 100)}`;
       let cached = ENEMY_SPRITE[key];
       if (cached) return cached;
       const canvas = makeCanvas(w, h);
