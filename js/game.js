@@ -84,6 +84,15 @@
       anchor: { x: 32, y: 49 },
       w: 64, h: 64,
     },
+    goblin: {
+      animations: {
+        idle: ['assets/sprites/monster/goblin/idle/0/body.png'],
+        walk: [0, 1, 2, 3, 4, 5, 6].map(i => `assets/sprites/monster/goblin/walk/${i}/body.png`),
+        attack: [0, 1, 2, 3].map(i => `assets/sprites/monster/goblin/attack/${i}/body.png`),
+      },
+      anchor: { x: 32, y: 56 },
+      w: 64, h: 66,
+    },
   };
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -526,11 +535,12 @@
   const GHOST_LIFE = 0.22, GHOST_MAX = 4, GHOST_EVERY = 2;
   const DASH_FRAME = M.anims.dash.frames[0];
   const ARCHER_DASH_FRAME = A.anims.dash.frames[0];
-  const ghosts = [], particles = [], rings = [], slashHits = [], arrows = [], stuckArrows = [], enemies = [], deathFx = [];
+  const ghosts = [], particles = [], rings = [], slashHits = [], arrows = [], stuckArrows = [], enemies = [], deathFx = [], damageNumbers = [];
   const remotePlayerHealth = new Map();
   let arrowSequence = 0;
   let ghostTick = 0, shake = 0, freeze = 0, respawnT = 3, slashHitFxFrames = 0, lastShot = null, tickCount = 0;
   const PLAYER_MAX_HEALTH = 100;
+  const CRITICAL_HIT_CHANCE = 0.1, CRITICAL_HIT_MULTIPLIER = 2;
   let playerHealth = PLAYER_MAX_HEALTH, playerInvulnerability = 0;
   const POISON_DURATION = 5, POISON_INTERVAL = 1.5, POISON_MAX_DAMAGE = 5;
   let poisonRemaining = 0, poisonTickTimer = 0, poisonDamage = 0;
@@ -653,8 +663,9 @@
   /* ---------------- enemies ---------------- */
   // Kích thước đã nhân 3 để cùng world scale với sprite player (vẽ ở SCALE=3).
   const TYPES = {
-    slime: { r: 52, h: 92, speed: 72, hp: 3, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
-    bat: { r: 18, h: 32, speed: 118, hp: 2, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
+    slime: { r: 52, h: 92, speed: 72, hp: 2.5, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
+    bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
+    goblin: { r: 30, h: 72, speed: 165, hp: 2, range: 62, body: '#6a8a42', eye: '#ffd36a', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -665,20 +676,29 @@
     const hpMultiplier = opts.hpMultiplier ?? 1;
     const damageMultiplier = opts.damageMultiplier ?? 1;
     const color = opts.color || (type === 'slime' ? SLIME_COLORS[(Math.random() * SLIME_COLORS.length) | 0] : def.body);
+    let baseHp = def.hp;
+    if (type === 'slime') baseHp = def.hp * (0.8 + scale * 0.7);
+    else if (type === 'bat') baseHp = def.hp * (0.8 + scale * 0.15); // paper HP
+    else if (type === 'goblin') baseHp = def.hp * (0.9 + scale * 0.18); // low-ish HP
     const hp = opts.hp != null
       ? Math.max(1, Math.round(opts.hp))
-      : Math.max(1, Math.round(def.hp * (type === 'slime' ? (0.8 + scale * 0.7) : 1) * hpMultiplier));
-    const bodyW = type === 'slime' ? 38 * scale : def.r * 2;
-    const bodyH = type === 'slime' ? 28 * scale : def.h * scale;
+      : Math.max(1, Math.round(baseHp * hpMultiplier));
+    const bodyW = type === 'slime' ? 38 * scale : type === 'goblin' ? 30 * scale : def.r * 2;
+    const bodyH = type === 'slime' ? 28 * scale : type === 'goblin' ? 56 * scale : def.h * scale;
+    const speedMult = type === 'slime'
+      ? (0.9 + (1.2 - scale) * 0.35)
+      : type === 'goblin'
+        ? (1.0 + Math.random() * 0.12) // fast
+        : (0.98 + Math.random() * 0.08);
     const e = {
       id: opts.id || `${window.MULTIPLAYER && window.MULTIPLAYER.playerId || 'solo'}:${++enemySequence}`,
       type, def, x, y,
       r: bodyW / 2, h: bodyH,
       hp, maxHp: hp,
-      speed: def.speed * (type === 'slime' ? (0.9 + (1.2 - scale) * 0.35) : 1),
+      speed: def.speed * speedMult,
       range: def.range * scale,
       scale, color,
-      damage: opts.damage ?? (type === 'bat' ? 6 : 8) * damageMultiplier,
+      damage: opts.damage ?? (type === 'bat' ? 5 : type === 'goblin' ? 6 : 8) * damageMultiplier,
       damageMultiplier,
       facing: x < hero().x ? 1 : -1, state: 'chase', t: rnd(0, 1), cd: rnd(0, .4),
       attackTarget: null, attackHitPlayer: false,
@@ -690,7 +710,15 @@
       e.hopDur = 0.42;
       e.hopWait = rnd(0.25, 0.75);
       e.hopDx = 0; e.hopDy = 0;
-      e.atkDx = 0; e.atkDy = 0; // hướng húc
+      e.atkDx = 0; e.atkDy = 0;
+    }
+    if (type === 'goblin') {
+      e.cd = rnd(0.03, 0.2); // quick first strike
+      e.packJitter = rnd(0, Math.PI * 2);
+    }
+    if (type === 'bat') {
+      e.cd = rnd(0.03, 0.18);
+      e.flutter = rnd(0, Math.PI * 2);
     }
     return e;
   }
@@ -750,8 +778,8 @@
     }
   }
   const SPAWNS = [
-    ['slime', 720, 620, 1.4], ['slime', 980, 500, 1.7], ['slime', 1320, 980, 1.35],
-    ['slime', 640, 1000, 1.3], ['bat', 1180, 820, 1.2], ['slime', 900, 1200, 1.2],
+    ['slime', 720, 620, 1.4], ['slime', 980, 500, 1.7], ['goblin', 1320, 980, 1.0],
+    ['slime', 640, 1000, 1.3], ['bat', 1180, 820, 1.0], ['goblin', 900, 1200, 1.0],
   ];
 
   function spawnRandom() {
@@ -759,8 +787,15 @@
       const x = rnd(BOUND.x0 + 40, BOUND.x1 - 40);
       const y = rnd(BOUND.y0 + 40, BOUND.y1 - 40);
       if (Math.hypot(x - hero().x, y - hero().y) > 360) {
-        if (Math.random() < 0.25) {
-          enemies.push(makeEnemy('bat', x, y, { scale: rnd(1.15, 1.3) }));
+        const roll = Math.random();
+        if (roll < 0.28) {
+          for (let i = 0; i < 3; i++) {
+            enemies.push(makeEnemy('bat', clamp(x + rnd(-28, 28), BOUND.x0, BOUND.x1), clamp(y + rnd(-28, 28), BOUND.y0, BOUND.y1), { scale: rnd(0.95, 1.1) }));
+          }
+        } else if (roll < 0.58) {
+          for (let i = 0; i < 3; i++) {
+            enemies.push(makeEnemy('goblin', clamp(x + rnd(-34, 34), BOUND.x0, BOUND.x1), clamp(y + rnd(-34, 34), BOUND.y0, BOUND.y1), { scale: rnd(0.95, 1.05) }));
+          }
         } else {
           spawnSlime(x, y, rnd(1.15, 1.75));
         }
@@ -824,31 +859,62 @@
     if (!ownsWorld) return;
 
     enemies.length = 0;
+    damageNumbers.length = 0;
     const players = getPlayerTargets().filter(target => target.health > 0);
     const hpMultiplier = Math.min(2.2, 1 + (wave - 1) * 0.12);
     const damageMultiplier = Math.min(1.6, 1 + (wave - 1) * 0.07);
     const count = stageEnemyCount(wave, players.length);
-    const batChance = wave < 2 ? 0 : Math.min(0.4, 0.2 + (wave - 2) * 0.025);
-    const batLimit = wave < 2 ? 0
-      : Math.min(Math.ceil(count * 0.35), 1 + Math.floor((wave - 2) / 2));
+    const batChance = wave < 2 ? 0 : Math.min(0.30, 0.14 + (wave - 2) * 0.02);
+    const goblinChance = Math.min(0.55, 0.24 + (wave - 1) * 0.035);
+    const batLimit = wave < 2 ? 0 : Math.min(Math.ceil(count * 0.35), 2 + Math.floor((wave - 2) / 2));
     let batsSpawned = 0;
-    for (let i = 0; i < count; i++) {
+    let i = 0;
+    while (i < count) {
       let x = BOUND.x0 + 40, y = BOUND.y0 + 40;
       for (let tries = 0; tries < 16; tries++) {
         x = rnd(BOUND.x0 + 40, BOUND.x1 - 40);
         y = rnd(BOUND.y0 + 40, BOUND.y1 - 40);
         if (players.every(target => Math.hypot(x - target.x, y - target.y) > 340)) break;
       }
-      const scale = 0.95 + Math.min(0.15, (wave - 1) * 0.015) + rnd(0, 0.1);
-      const spawnBat = batsSpawned < batLimit &&
-        (batsSpawned === 0 || Math.random() < batChance);
-      const type = spawnBat ? 'bat' : 'slime';
-      if (spawnBat) batsSpawned++;
-      enemies.push(makeEnemy(type, x, y, {
-        scale: type === 'bat' ? 1.15 + Math.min(0.12, (wave - 1) * 0.01) : scale,
+      const canBat = batsSpawned < batLimit && wave >= 2;
+      const roll = Math.random();
+      let type = 'slime';
+      if (canBat && roll < batChance) type = 'bat';
+      else if (roll < batChance + goblinChance) type = 'goblin';
+
+      if (type === 'bat') {
+        batsSpawned++;
+        const pack = Math.min(3, count - i); // bats swarm
+        for (let p = 0; p < pack; p++) {
+          enemies.push(makeEnemy('bat', clamp(x + rnd(-30, 30), BOUND.x0, BOUND.x1), clamp(y + rnd(-24, 24), BOUND.y0, BOUND.y1), {
+            scale: rnd(0.95, 1.08),
+            hpMultiplier,
+            damageMultiplier,
+          }));
+        }
+        i += pack;
+        continue;
+      }
+
+      if (type === 'goblin') {
+        const pack = Math.min(2 + (Math.random() < 0.5 ? 1 : 0), count - i); // goblin pack
+        for (let p = 0; p < pack; p++) {
+          enemies.push(makeEnemy('goblin', clamp(x + rnd(-36, 36), BOUND.x0, BOUND.x1), clamp(y + rnd(-24, 24), BOUND.y0, BOUND.y1), {
+            scale: rnd(0.96, 1.04),
+            hpMultiplier,
+            damageMultiplier,
+          }));
+        }
+        i += pack;
+        continue;
+      }
+
+      enemies.push(makeEnemy('slime', x, y, {
+        scale: rnd(1.15, 1.75),
         hpMultiplier,
         damageMultiplier,
       }));
+      i += 1;
     }
   }
 
@@ -863,11 +929,13 @@
     stageSummary = null;
     stageEndDelay = 0;
     window.STAGE_SUMMARY_ACTIVE = false;
+    window.STAGE_SUMMARY_DISMISSED = false;
     playerHealth = PLAYER_MAX_HEALTH;
     playerInvulnerability = 0;
     poisonRemaining = poisonTickTimer = poisonDamage = 0;
     respawnT = 3;
     enemies.length = 0;
+    damageNumbers.length = 0;
     enemySequence = 0;
     if (stageClearing) {
       startStageWave(1);
@@ -914,7 +982,7 @@
       const fromY = current.has(state.id) ? enemy.y : state.y;
       const previousState = enemy.state;
       const previousTarget = enemy.attackTarget;
-      Object.assign(enemy, state, { def: TYPES.slime, dead: state.hp <= 0 });
+      Object.assign(enemy, state, { def: TYPES[state.type] || TYPES.slime, dead: state.hp <= 0 });
       if (enemy.state !== previousState ||
           (enemy.state === 'attack' && enemy.attackTarget !== previousTarget)) {
         enemy.attackHitPlayer = false;
@@ -955,33 +1023,74 @@
     const enemy = enemies.find(item => item.id === message.enemyId);
     const remote = multiplayer.remotePlayers.find(item => item.id === message.playerId);
     const damage = Number(message.damage);
-    if (!enemy || !remote || enemy.dead || enemy.invuln > 0 || !Number.isFinite(damage) || damage <= 0 || damage > 2) return;
+    if (!enemy || !remote || enemy.dead || enemy.invuln > 0 || !Number.isFinite(damage) ||
+        damage <= 0 || damage > 4 || (damage > 2 && message.critical !== true)) return;
     const range = message.kind === 'arrow' ? 1000 : 280;
     if (Math.hypot(remote.x - enemy.x, remote.y - enemy.y) > range) return;
     enemy.hp -= damage;
+    addDamageNumber(enemy.x, enemy.y - enemy.h - 10, damage, '#f2ead8', message.critical === true);
     enemy.flash = .18;
     if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
-    enemy.kx += remote.facing * (message.kind === 'arrow' ? 200 : 260) * damage;
+    const knockbackDamage = message.critical === true ? damage / CRITICAL_HIT_MULTIPLIER : damage;
+    enemy.kx += remote.facing * (message.kind === 'arrow' ? 200 : 260) * knockbackDamage;
     enemy.ky -= message.kind === 'arrow' ? 40 : 70;
     spark(enemy.x, enemy.y - enemy.def.h / 2, message.kind === 'arrow' ? '#ffe9a8' : '#bff4ff', 8);
     ring(enemy.x, enemy.y - enemy.def.h / 2);
     if (enemy.hp <= 0) killEnemy(enemy, enemy.x, enemy.y - enemy.def.h / 2, '#ffb46b');
   }
 
-  function sendEnemyHit(enemy, damage, kind) {
+  function sendEnemyHit(enemy, damage, kind, critical = false) {
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
     if (room && room.ownerId !== multiplayer.playerId) {
-      multiplayer.sendEnemyHit(enemy.id, damage, kind);
+      multiplayer.sendEnemyHit(enemy.id, damage, kind, critical);
     }
+  }
+
+  function addDamageNumber(x, y, amount, color, critical = false) {
+    const rounded = Math.round(amount * 10) / 10;
+    damageNumbers.push({
+      x, y, text: Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1),
+      color: critical ? '#ffd35a' : color, critical, life: 0, max: 0.8, drift: rnd(-10, 10),
+    });
+  }
+
+  function updateDamageNumbers(dt) {
+    for (let i = damageNumbers.length - 1; i >= 0; i--) {
+      const number = damageNumbers[i];
+      number.life += dt;
+      number.y -= (number.critical ? 42 : 32) * dt;
+      number.x += number.drift * dt;
+      if (number.life >= number.max) damageNumbers.splice(i, 1);
+    }
+  }
+
+  function drawDamageNumbers() {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const number of damageNumbers) {
+      const progress = number.life / number.max;
+      ctx.globalAlpha = Math.min(1, (1 - progress) * 1.25);
+      ctx.font = number.critical
+        ? '700 15px "Silkscreen", monospace'
+        : '700 12px "Silkscreen", monospace';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(16,24,39,.95)';
+      ctx.strokeText(number.text, Math.round(number.x), Math.round(number.y));
+      ctx.fillStyle = number.color;
+      ctx.fillText(number.text, Math.round(number.x), Math.round(number.y));
+    }
+    ctx.restore();
   }
 
   function damageLocalPlayer(amount, color, invulnerability = 0, shakeAmount = 0) {
     if (playerHealth <= 0 || !Number.isFinite(amount) || amount <= 0) return;
     playerHealth = Math.max(0, playerHealth - amount);
+    const local = hero();
+    addDamageNumber(local.x, local.y - PLAYER_H - 10, amount, '#ff5d73');
     if (invulnerability > 0) playerInvulnerability = invulnerability;
     shake = Math.max(shake, shakeAmount);
-    const local = hero();
     spark(local.x, local.y - PLAYER_H * 0.5, color, 7);
     if (playerHealth <= 0) {
       poisonRemaining = poisonTickTimer = poisonDamage = 0;
@@ -1026,8 +1135,10 @@
     const activeWindow = enemy.type === 'slime'
       ? enemy.t >= 0.28 && enemy.t <= 0.44
       : enemy.type === 'bat'
-        ? enemy.t >= 0.18 && enemy.t <= 0.32
-        : enemy.t <= 0.14;
+        ? enemy.t >= 0.10 && enemy.t <= 0.24
+        : enemy.type === 'goblin'
+          ? enemy.t >= 0.04 && enemy.t <= 0.18
+          : enemy.t <= 0.14;
     const multiplayer = window.MULTIPLAYER;
     const localId = multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
     if (!activeWindow || enemy.attackTarget !== localId) return;
@@ -1042,7 +1153,7 @@
   }
 
   function showStageSummary() {
-    if (stageSummary || stageEndDelay > 0) return;
+    if (stageSummary || stageEndDelay > 0 || window.STAGE_SUMMARY_DISMISSED) return;
     stageEnding = true;
     stagePhase = 'summary';
     stageEndDelay = 1.4; // wait for death dissolve animation
@@ -1062,10 +1173,12 @@
   function confirmStageSummary() {
     if (!stageSummary) return;
     window.STAGE_SUMMARY_ACTIVE = false;
+    window.STAGE_SUMMARY_DISMISSED = true;
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
     stageSummary = null;
     stageEndDelay = 0;
+    stageEnding = true;
     if (room && room.ownerId === multiplayer.playerId) {
       multiplayer.returnToLobby().catch(error => {
         console.error('Could not return the multiplayer room to the lobby.', error);
@@ -1121,6 +1234,29 @@
     if (data.type === 'enemy-hit') applyRemoteEnemyHit(data);
   });
 
+  function packAdjust(enemy, dx, dy, dist) {
+    let ax = dx / dist, ay = dy / dist;
+    let count = 0, cx = 0, cy = 0;
+    for (const other of enemies) {
+      if (other === enemy || other.dead || other.type !== enemy.type) continue;
+      const ox = other.x - enemy.x;
+      const oy = other.y - enemy.y;
+      const d = Math.hypot(ox, oy) || 1;
+      if (d < 220) { cx += other.x; cy += other.y; count++; }
+      if (d < 38) { ax -= (ox / d) * 0.9; ay -= (oy / d) * 0.9; }
+    }
+    if (count > 0) {
+      const mx = (cx / count) - enemy.x;
+      const my = (cy / count) - enemy.y;
+      const md = Math.hypot(mx, my) || 1;
+      // cohesion when spread out, but not too sticky
+      ax += (mx / md) * 0.22;
+      ay += (my / md) * 0.22;
+    }
+    const l = Math.hypot(ax, ay) || 1;
+    return { x: ax / l, y: ay / l };
+  }
+
   function updateEnemy(e, dt) {
     e.flash = Math.max(0, e.flash - dt);
     e.invuln = Math.max(0, (e.invuln || 0) - dt);
@@ -1138,44 +1274,56 @@
 
     if (e.state === 'attack') {
       if (e.type === 'slime') {
-        // Slime attack: giữ frame walk đầu (gồng) -> húc đầu thật nhanh -> chạy ngược frame về bình thường
+        // Slime attack: windup -> lunge -> recover
         e.t += dt;
         const windup = 0.28, rush = 0.16, recover = 0.32;
         const total = windup + rush + recover;
         if (e.t < windup) {
-          // gồng: đứng yên, giữ frame đầu
+          // windup hold
         } else if (e.t < windup + rush) {
-          const pRush = (e.t - windup) / rush;
           const sp = e.speed * 6.5;
           e.x += e.atkDx * sp * dt;
           e.y += e.atkDy * sp * dt;
         } else {
-          // recover: lùi nhẹ về cảm giác, không trượt xa
+          // recover
         }
         if (e.t >= total) {
           e.state = 'chase'; e.t = 0; e.cd = 1.15; e.hop = 'idle';
           e.hopWait = rnd(0.25, 0.55); e.attackTarget = null; e.attackHitPlayer = false;
         }
-      } else {
+      } else if (e.type === 'goblin') {
+        // Goblin: fast stab/lunge
         e.t += dt;
-        const lungeDuration = e.type === 'bat' ? 0.18 : 0.14;
-        const lungeSpeed = e.type === 'bat' ? 230 : 46;
+        const lungeDuration = 0.10;
+        const recover = 0.22;
+        if (e.t < lungeDuration) {
+          e.x += (e.atkDx || (dx / dist)) * e.speed * 2.4 * dt;
+          e.y += (e.atkDy || (dy / dist)) * e.speed * 2.4 * dt;
+        }
+        if (e.t >= lungeDuration + recover) {
+          e.state = 'chase'; e.t = 0; e.cd = 0.28 + rnd(0, 0.16); // fast follow-up
+          e.attackTarget = null; e.attackHitPlayer = false;
+        }
+      } else {
+        // Bat: quick swoop
+        e.t += dt;
+        const lungeDuration = e.type === 'bat' ? 0.16 : 0.14;
+        const lungeSpeed = e.type === 'bat' ? 245 : 46;
         if (e.t < lungeDuration) {
           e.x += e.facing * lungeSpeed * dt;
           e.y += (dy / dist) * (e.type === 'bat' ? 120 : 30) * dt;
         }
-        if (e.t >= 0.5) {
-          e.state = 'chase'; e.t = 0; e.cd = 1.05;
+        if (e.t >= (e.type === 'bat' ? 0.34 : 0.5)) {
+          e.state = 'chase'; e.t = 0; e.cd = e.type === 'bat' ? 0.45 + rnd(0, 0.2) : 1.05;
           e.attackTarget = null; e.attackHitPlayer = false;
         }
       }
     } else if (e.type === 'slime') {
-      // Slime di chuyển kiểu nhảy: đứng yên -> nhảy (di chuyển) -> tiếp đất/đứng yên
+      // Slime di chuy?n ki?u nh?y
       e.cd = Math.max(0, e.cd - dt);
       if (e.hop === 'hop') {
         e.hopT += dt;
         const pHop = clamp(e.hopT / e.hopDur, 0, 1);
-        // di chuyển trên mặt đất; animation nhảy chỉ đổi hình dạng, không nhấc vị trí vẽ
         const moveK = Math.sin(pHop * Math.PI);
         const sp = e.speed * 2.8 * moveK;
         e.x += e.hopDx * sp * dt;
@@ -1188,7 +1336,7 @@
         }
       } else {
         e.hopWait -= dt;
-        e.t = 0; // đứng yên: frame nghỉ
+        e.t = 0;
         if (dist <= e.range) {
           if (e.cd <= 0) {
             e.state = 'attack'; e.t = 0; e.hop = 'idle'; e.hopWait = 0.2;
@@ -1206,16 +1354,25 @@
       }
     } else {
       e.cd = Math.max(0, e.cd - dt);
+      const dir = (e.type === 'goblin' || e.type === 'bat') ? packAdjust(e, dx, dy, dist) : { x: dx / dist, y: dy / dist };
       if (dist <= e.range) {
         if (e.cd <= 0) {
           e.state = 'attack'; e.t = 0;
           e.attackTarget = target.id; e.attackHitPlayer = false;
+          e.atkDx = dir.x; e.atkDy = dir.y;
+          e.facing = dx > 0 ? 1 : -1;
+        } else {
+          e.t += dt;
+          // Goblins/bats hover/pace in packs instead of standing still
+          if (e.type === 'goblin' || e.type === 'bat') {
+            e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.packJitter || e.flutter || 0)) * dt;
+            e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.packJitter || e.flutter || 0)) * dt;
+          }
         }
-        else e.t += dt;
       } else {
-        const sp = e.speed;
-        e.x += (dx / dist) * sp * dt;
-        e.y += (dy / dist) * sp * dt;
+        const sp = e.speed * ((e.type === 'goblin' || e.type === 'bat') ? 1.0 : 1);
+        e.x += dir.x * sp * dt;
+        e.y += dir.y * sp * dt;
         e.state = 'chase'; e.t += dt;
       }
     }
@@ -1285,14 +1442,17 @@
     if (p.state !== 'attack' || p.t < HIT_FROM || p.t > HIT_TO) return;
     const mask = HIT_MASKS[animFrame()];
     if (!mask) return;
-    const cos = Math.cos(p.attackAngle), sin = Math.sin(p.attackAngle);
+    const facingAngle = p.facing < 0 ? Math.PI : 0;
+    const aimOffset = p.attackAngle - facingAngle;
+    const cos = Math.cos(aimOffset), sin = Math.sin(aimOffset);
     for (const e of enemies) {
       if (e.dead || e.invuln > 0 || p.attackHits.has(e)) continue;
       const ex = e.x, ey = e.y - e.def.h / 2;
       let hit = false;
       for (const pt of mask) {
-        const x = p.x + (p.attackUsesAim ? pt.x * cos - pt.y * sin : p.facing * pt.x);
-        const y = p.y + (p.attackUsesAim ? pt.x * sin + pt.y * cos : pt.y);
+        const localX = p.facing < 0 ? -pt.x : pt.x;
+        const x = p.x + (p.attackUsesAim ? localX * cos - pt.y * sin : p.facing * pt.x);
+        const y = p.y + (p.attackUsesAim ? localX * sin + pt.y * cos : pt.y);
         const rr = e.r + pt.r, dx = x - ex, dy = y - ey;
         if (dx * dx + dy * dy <= rr * rr) { hit = true; break; }
       }
@@ -1300,9 +1460,12 @@
 
       p.attackHits.add(e);
       const power = p.hitDamage;         // 1x (chém thường) .. 2x (sạc 1.75s)
-      e.hp -= power;
+      const critical = Math.random() < CRITICAL_HIT_CHANCE;
+      const damage = power * (critical ? CRITICAL_HIT_MULTIPLIER : 1);
+      e.hp -= damage;
+      addDamageNumber(ex, e.y - e.h - 10, damage, '#f2ead8', critical);
       if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
-      sendEnemyHit(e, power, 'sword');
+      sendEnemyHit(e, damage, 'sword', critical);
       e.flash = .18;
       e.kx += p.facing * 260 * power; e.ky -= 70;
       freeze = Math.max(freeze, .055 + (power - 1) * .03); // đứng khung hình lâu hơn khi sạc
@@ -1310,7 +1473,7 @@
       spark(ex, ey, '#bff4ff', 10 + Math.round((power - 1) * 10)); ring(ex, ey);
       const side = ex >= p.x ? 1 : -1; // vệt quét về phía quái, chỉ lật trái/phải như asset gốc
       slashImpact(ex, ey, e.r * 2, side, p.attackUsesAim ? p.attackAngle : null);
-      if (e.hp <= 0) { killEnemy(e, ex, ey, '#ffb46b'); shake = Math.max(shake, 6); }
+      if (e.hp <= 0) { killEnemy(e, ex, ey, '#ffb46b'); if (!stageEnding && stageEndDelay <= 0 && !stageSummary) shake = Math.max(shake, 6); }
     }
   }
 
@@ -1335,12 +1498,16 @@
         if (ar.x < e.x - e.r - 8 || ar.x > e.x + e.r + 8 ||
             ar.y < e.y - e.h - 8 || ar.y > e.y + 8) continue;
         if (ar.hit) ar.hit.add(e);
-        e.hp -= ar.damage; e.flash = .18;
+        const critical = Math.random() < CRITICAL_HIT_CHANCE;
+        const damage = ar.damage * (critical ? CRITICAL_HIT_MULTIPLIER : 1);
+        e.hp -= damage;
+        addDamageNumber(ex, e.y - e.h - 10, damage, '#f2ead8', critical);
+        e.flash = .18;
         if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
-        sendEnemyHit(e, ar.damage, 'arrow');
+        sendEnemyHit(e, damage, 'arrow', critical);
         e.kx += ar.dx * 200; e.ky += ar.dy * 200 - 40;
         spark(ex, ey, '#ffe9a8', 8); ring(ex, ey);
-        shake = Math.max(shake, 3);
+        if (!stageEnding && stageEndDelay <= 0 && !stageSummary) shake = Math.max(shake, 3);
         const willPierce = (ar.pierceChance || 0) > 0 && Math.random() < ar.pierceChance && (ar.pierced || 0) < 1;
         if (!willPierce) {
           // Càng căng thì cắm càng sâu (tối đa 2,75/4 chiều dài tên), vẫn tính từ mép thân phía tên tới.
@@ -1562,6 +1729,7 @@
       shake = Math.max(0, shake - dt * 18);
       return;
     }
+    updateDamageNumbers(dt);
     playerInvulnerability = Math.max(0, playerInvulnerability - dt);
     updatePoison(dt);
     if (stageClearing && playerHealth <= 0) {
@@ -1676,9 +1844,12 @@
     updateArrows(dt);
     updateStuckArrows(dt);
     updateStageProgress(dt);
-    if (stageClearing && !stageSummary && !stageEnding && stageEndDelay <= 0) {
+    if (stageClearing && !stageSummary && stageEndDelay <= 0) {
       const livingPlayers = getPlayerTargets().filter(target => target.health > 0).length;
       if (livingPlayers === 0) showStageSummary();
+    }
+    if (stageEnding || stageEndDelay > 0 || stageSummary) {
+      shake = 0;
     }
 
     // Chỉ BẮT ĐẦU zoom sau khi đã kéo cung xong (frame 8); mức lùi vừa phải, về zoom gốc sau khi bắn.
@@ -1795,12 +1966,51 @@
     const attacking = e.state === 'attack';
     const step = attacking ? 0 : (e.state === 'chase' ? Math.round(Math.sin(e.t * 11) * 6) : 0);
     const lean = attacking ? Math.round(Math.min(14, e.t * 90)) : 0;
+    if (e.type === 'goblin') {
+      const sprite = MONSTER_SPRITES.goblin;
+      const moving = e.state === 'chase';
+      const frames = attacking ? sprite.animations.attack : (moving ? sprite.animations.walk : sprite.animations.idle);
+      const frame = attacking
+        ? Math.min(frames.length - 1, Math.floor(clamp(e.t / 0.32, 0, 0.999) * frames.length))
+        : moving
+          ? Math.floor(e.t * 12) % frames.length
+          : 0;
+      const sourcePath = frames[frame];
+      const sc = (e.scale || 1) * 1.0;
+      const w = Math.round(sprite.w * sc), h = Math.round(sprite.h * sc);
+      const key = `goblin|${flash ? 1 : 0}|${fx}|${attacking ? 'a' : (moving ? 'w' : 'i')}${frame}|${Math.round(sc * 100)}`;
+      let cached = ENEMY_SPRITE[key];
+      if (cached) return cached;
+      const canvas = makeCanvas(w, h);
+      const g = canvas.getContext('2d');
+      const source = MONSTER_IMG[sourcePath];
+      if (source && source.complete && source.naturalWidth > 0) {
+        g.save();
+        g.translate(fx > 0 ? 0 : w, 0);
+        g.scale(fx > 0 ? 1 : -1, 1);
+        g.drawImage(source, 0, 0, sprite.w, sprite.h, 0, 0, w, h);
+        if (flash) {
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, w, h);
+        }
+        g.restore();
+      }
+      cached = {
+        img: canvas,
+        x0: -Math.round(sprite.anchor.x * sc),
+        y0: -Math.round(sprite.anchor.y * sc),
+        lean: 0,
+      };
+      ENEMY_SPRITE[key] = cached;
+      return cached;
+    }
     if (e.type === 'bat') {
       const sprite = MONSTER_SPRITES.bat;
       const frames = sprite.animations[attacking ? 'attack' : 'fly'];
       const frame = attacking
-        ? Math.min(frames.length - 1, Math.floor(clamp(e.t / 0.5, 0, 0.999) * frames.length))
-        : Math.floor(e.t * 9) % frames.length;
+        ? Math.min(frames.length - 1, Math.floor(clamp(e.t / 0.34, 0, 0.999) * frames.length))
+        : Math.floor(e.t * 10) % frames.length;
       const sourcePath = frames[frame];
       const sc = e.scale || 1;
       const w = Math.round(sprite.w * sc), h = Math.round(sprite.h * sc);
@@ -1954,7 +2164,7 @@
   }
 
   function drawPlayerHpBar(x, y, health, maxHealth, alpha = 1) {
-    const w = 58;
+    const w = 52;
     const h = 6;
     const ratio = clamp(health / maxHealth, 0, 1);
     const bx = Math.round(x - w / 2);
@@ -2495,11 +2705,11 @@
   }
 
   function render() {
-    const sh = stageEnding || stageSummary || a.state === 'stow' ? 0 : shake;
+    const sh = (stageSummary || stageEndDelay > 0 || stageEnding || a.state === 'stow') ? 0 : shake;
     const sx = (Math.random() - .5) * sh * 2;
     const sy = (Math.random() - .5) * sh * 2;
     ctx.save();
-    ctx.scale(zoom, zoom);                       // zoom đổi theo thời gian giữ chuột (cung thủ)
+    ctx.scale(zoom, zoom);
     ctx.translate(-Math.round(cam.x) + sx, -Math.round(cam.y) + sy);
     ctx.drawImage(bg, 0, 0);
 
@@ -2527,6 +2737,7 @@
     for (const h of slashHits) drawSlashHit(h); // CH? slash tr?ng m?i v?, ?? l?n qu?i + player
     drawArrows();
     drawFx();
+    drawDamageNumbers();
 
     // Player HP bars follow characters (world-space, under feet)
     if (stageClearing && playerHealth > 0) {
@@ -2534,7 +2745,7 @@
       drawPlayerHpBar(ho.x, ho.y, playerHealth, PLAYER_MAX_HEALTH, 1);
       // Charge bar under HP bar
       barSprites();
-      const bw = 58, bh = 5;
+      const bw = 52, bh = 5;
       const bx = Math.round(ho.x - bw / 2);
       const by = Math.round(ho.y + 18);
       const ratio = ho.state === 'charge' ? clamp(ho.chargeRatio, 0, 1) : 0;
@@ -2588,6 +2799,9 @@
     drawTouchControls();
     drawSettingsButton();
     drawSettingsPanel();
+    if (stageClearing && !stageSummary && stageEnding && stageEndDelay <= 0) {
+      showStageSummaryNow();
+    }
     drawStageSummary();
   }
 
