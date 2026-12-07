@@ -541,6 +541,7 @@
   let ghostTick = 0, shake = 0, freeze = 0, respawnT = 3, slashHitFxFrames = 0, lastShot = null, tickCount = 0;
   const PLAYER_MAX_HEALTH = 100;
   const CRITICAL_HIT_CHANCE = 0.1, CRITICAL_HIT_MULTIPLIER = 2;
+  const CHARGE_CRIT_BONUS = 0.1; // tích lực 100%: +10% tỉ lệ chí mạng (10% -> 20%)
   let playerHealth = PLAYER_MAX_HEALTH, playerInvulnerability = 0;
   const POISON_DURATION = 5, POISON_INTERVAL = 1.5, POISON_MAX_DAMAGE = 5;
   let poisonRemaining = 0, poisonTickTimer = 0, poisonDamage = 0;
@@ -654,7 +655,7 @@
       id: ++arrowSequence,
       x: bx, y: by, dx: ux, dy: uy,
       angle: aim, speed,
-      range, travelled: 0, damage, pierceChance, pierced: 0, dead: false, stickDepth,
+      range, travelled: 0, damage, pierceChance, pierced: 0, dead: false, stickDepth, ratio,
       hit: new Set(),
     });
     spark(bx, by, '#ffe9a8', 4);
@@ -1479,7 +1480,8 @@
 
       p.attackHits.add(e);
       const power = p.hitDamage;         // 1x (chém thường) .. 2x (sạc 1.75s)
-      const critical = Math.random() < CRITICAL_HIT_CHANCE;
+      const critChance = CRITICAL_HIT_CHANCE + CHARGE_CRIT_BONUS * clamp(p.chargeRatio || 0, 0, 1);
+      const critical = Math.random() < critChance;
       const damage = power * (critical ? CRITICAL_HIT_MULTIPLIER : 1);
       e.hp -= damage;
       addDamageNumber(ex, e.y - e.h - 10, damage, '#f2ead8', critical);
@@ -1517,7 +1519,8 @@
         if (ar.x < e.x - e.r - 8 || ar.x > e.x + e.r + 8 ||
             ar.y < e.y - e.h - 8 || ar.y > e.y + 8) continue;
         if (ar.hit) ar.hit.add(e);
-        const critical = Math.random() < CRITICAL_HIT_CHANCE;
+        const critChance = CRITICAL_HIT_CHANCE + CHARGE_CRIT_BONUS * clamp(ar.ratio || 0, 0, 1);
+        const critical = Math.random() < critChance;
         const damage = ar.damage * (critical ? CRITICAL_HIT_MULTIPLIER : 1);
         e.hp -= damage;
         addDamageNumber(ex, e.y - e.h - 10, damage, '#f2ead8', critical);

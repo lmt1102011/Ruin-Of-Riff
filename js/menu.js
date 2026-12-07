@@ -275,12 +275,16 @@
       stats: [
         { header: 'CƠ BẢN' },
         { label: 'DI CHUYỂN', value: '240' },
-        { label: 'SÁT THƯƠNG CƠ BẢN', value: '100%' },
+        { label: 'SÁT THƯƠNG CƠ BẢN', value: '1' },
         { label: 'TẦM ĐÁNH', value: 'Cận chiến' },
-        { header: 'TÍCH LỰC 100% · 1.75s' },
-        { label: 'SÁT THƯƠNG', value: '200% (×2)' },
-        { label: 'CHÍ MẠNG', value: '10% · ×2' },
-        { label: 'TỐI ĐA (TÍCH LỰC + CHÍ MẠNG)', value: '400%' },
+        { label: 'TỐC ĐỘ ĐÁNH', value: '0.79s / đòn' },
+        { label: 'TỈ LỆ CHÍ MẠNG', value: '10%' },
+        { header: 'NỘI TẠI' },
+        { desc: [
+          'Tích lực càng lâu, sát thương và độ chuẩn càng cao.',
+          'Tích lực 100% (1.75s): +10% tỉ lệ chí mạng (20%)',
+          'và ×2 sát thương.',
+        ] },
       ],
       manifest: M, prefix: 's',
     },
@@ -289,16 +293,16 @@
       stats: [
         { header: 'CƠ BẢN' },
         { label: 'DI CHUYỂN', value: '300' },
-        { label: 'SÁT THƯƠNG CƠ BẢN', value: '100%' },
-        { label: 'TẦM BẮN', value: '320' },
-        { label: 'TỐC ĐỘ TÊN', value: '1700' },
-        { header: 'TÍCH LỰC 100% · 1.75s' },
-        { label: 'SÁT THƯƠNG', value: '150% (×1.5)' },
-        { label: 'TẦM BẮN', value: '900' },
-        { label: 'TỐC ĐỘ TÊN', value: '2300' },
-        { label: 'XUYÊN MỤC TIÊU', value: '30%' },
-        { label: 'CHÍ MẠNG', value: '10% · ×2' },
-        { label: 'TỐI ĐA (TÍCH LỰC + CHÍ MẠNG)', value: '300%' },
+        { label: 'SÁT THƯƠNG CƠ BẢN', value: '1' },
+        { label: 'TẦM ĐÁNH', value: '320' },
+        { label: 'TỐC ĐỘ ĐÁNH', value: '1.1s / đòn' },
+        { label: 'TỈ LỆ CHÍ MẠNG', value: '10%' },
+        { header: 'NỘI TẠI' },
+        { desc: [
+          'Tích lực càng lâu, sát thương và độ chuẩn càng cao.',
+          'Tích lực 100% (1.75s): +10% tỉ lệ chí mạng (20%),',
+          '×1.5 sát thương, tầm bắn 900, xuyên mục tiêu 30%.',
+        ] },
       ],
       manifest: A, prefix: 'a',
     },
@@ -1516,6 +1520,16 @@
         ctx.fillStyle = 'rgba(214,180,106,.35)';
         ctx.fillRect(statsX, statsY + 5, statsRight - statsX, 1);
         statsY += 16;
+        return;
+      }
+      if (stat.desc) {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = C.muted;
+        ctx.font = '9px "Segoe UI", Tahoma, Arial, sans-serif';
+        stat.desc.forEach(line => {
+          ctx.fillText(line, statsX, statsY);
+          statsY += 12;
+        });
         return;
       }
       ctx.textAlign = 'left';
