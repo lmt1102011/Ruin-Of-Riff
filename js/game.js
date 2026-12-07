@@ -665,7 +665,7 @@
   const TYPES = {
     slime: { r: 52, h: 92, speed: 72, hp: 2.5, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
     bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
-    goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 64, body: '#6a8a42', eye: '#ffd36a', sprite: true },
+    goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 78, body: '#6a8a42', eye: '#ffd36a', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -1144,7 +1144,10 @@
     if (!activeWindow || enemy.attackTarget !== localId) return;
     const local = hero();
     const targetY = local.y - PLAYER_H * 0.45;
-    if (Math.hypot(enemy.x - local.x, enemy.y - targetY) > enemy.r + PLAYER_R + 12) return;
+    const hitRange = enemy.type === 'goblin'
+      ? enemy.r + PLAYER_R + 2
+      : enemy.r + PLAYER_R + 12;
+    if (Math.hypot(enemy.x - local.x, enemy.y - targetY) > hitRange) return;
 
     enemy.attackHitPlayer = true;
     if (playerInvulnerability > 0) return;
@@ -1354,7 +1357,8 @@
     } else {
       e.cd = Math.max(0, e.cd - dt);
       const dir = (e.type === 'goblin' || e.type === 'bat') ? packAdjust(e, dx, dy, dist) : { x: dx / dist, y: dy / dist };
-      if (dist <= e.range) {
+      const attackRange = e.type === 'goblin' ? e.range + 10 : e.range;
+      if (dist <= attackRange) {
         if (e.cd <= 0) {
           e.state = 'attack'; e.t = 0;
           e.attackTarget = target.id; e.attackHitPlayer = false;
@@ -1366,6 +1370,10 @@
           if (e.type === 'bat') {
             e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.flutter || 0)) * dt;
             e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.flutter || 0)) * dt;
+          } else if (e.type === 'goblin' && dist > e.range - 4) {
+            // inch closer to get in real hit range, but don't lunge-attack
+            e.x += dir.x * e.speed * 0.45 * dt;
+            e.y += dir.y * e.speed * 0.45 * dt;
           }
         }
       } else {
