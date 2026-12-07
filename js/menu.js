@@ -224,6 +224,10 @@
   let modeKey = 'stage';
   let modeOpen = false;
   let characterOpen = false;
+  let characterDetail = selected;
+  let characterScrollX = 0;
+  let characterDetailStarted = 0;
+  let characterPointer = null;
   let outfitOpen = false;
   let activeNav = 'character';
   let notif = 'Sảnh đã sẵn sàng.';
@@ -266,8 +270,38 @@
     party: '700 13px "Segoe UI", Tahoma, Arial, sans-serif',
   };
   const chars = {
-    swordsman: { name: 'KIẾM SĨ', cls: 'Swordsman', lv: 12, rank: 'BẬC I', manifest: M, prefix: 's' },
-    archer: { name: 'CUNG THỦ', cls: 'Archer', lv: 11, rank: 'BẬC I', manifest: A, prefix: 'a' },
+    swordsman: {
+      name: 'KIẾM SĨ', cls: 'Swordsman', lv: 12, rank: 'BẬC I', role: 'Cận chiến, đánh nhanh',
+      stats: [
+        { header: 'CƠ BẢN' },
+        { label: 'DI CHUYỂN', value: '240' },
+        { label: 'SÁT THƯƠNG CƠ BẢN', value: '100%' },
+        { label: 'TẦM ĐÁNH', value: 'Cận chiến' },
+        { header: 'TÍCH LỰC 100% · 1.75s' },
+        { label: 'SÁT THƯƠNG', value: '200% (×2)' },
+        { label: 'CHÍ MẠNG', value: '10% · ×2' },
+        { label: 'TỐI ĐA (TÍCH LỰC + CHÍ MẠNG)', value: '400%' },
+      ],
+      manifest: M, prefix: 's',
+    },
+    archer: {
+      name: 'CUNG THỦ', cls: 'Archer', lv: 11, rank: 'BẬC I', role: 'Tầm xa, cơ động',
+      stats: [
+        { header: 'CƠ BẢN' },
+        { label: 'DI CHUYỂN', value: '300' },
+        { label: 'SÁT THƯƠNG CƠ BẢN', value: '100%' },
+        { label: 'TẦM BẮN', value: '320' },
+        { label: 'TỐC ĐỘ TÊN', value: '1700' },
+        { header: 'TÍCH LỰC 100% · 1.75s' },
+        { label: 'SÁT THƯƠNG', value: '150% (×1.5)' },
+        { label: 'TẦM BẮN', value: '900' },
+        { label: 'TỐC ĐỘ TÊN', value: '2300' },
+        { label: 'XUYÊN MỤC TIÊU', value: '30%' },
+        { label: 'CHÍ MẠNG', value: '10% · ×2' },
+        { label: 'TỐI ĐA (TÍCH LỰC + CHÍ MẠNG)', value: '300%' },
+      ],
+      manifest: A, prefix: 'a',
+    },
   };
 
   if (overlay) window.MENU_VISIBLE = true;
@@ -333,11 +367,57 @@
   const joinRoomRect = { x: UI.party.x + 12, y: UI.party.y + 266, w: 72, h: 18 };
   const copyRoomRect = { x: UI.party.x + 92, y: UI.party.y + 266, w: 110, h: 18 };
   const modeCloseRect = { x: 904, y: 194, w: 26, h: 26 };
-  const characterCards = [
-    { key: 'swordsman', rect: { x: 168, y: 150, w: 240, h: 310 } },
-    { key: 'archer', rect: { x: 552, y: 150, w: 240, h: 310 } },
-  ];
-  const characterCloseRect = { x: 798, y: 150, w: 26, h: 26 };
+  const characterModalRect = { x: 70, y: 74, w: 820, h: 392 };
+  const characterStripRect = { x: 92, y: 145, w: 300, h: 274 };
+  const characterDetailBaseRect = { x: 430, y: 142, w: 438, h: 278 };
+  const characterCloseRect = { x: 856, y: 84, w: 26, h: 26 };
+  const characterCards = Object.keys(chars).map((key, index) => ({ key, index }));
+  const CHARACTER_CARD_W = 160, CHARACTER_CARD_GAP = 12;
+  function characterCardRows() { return characterCards.length > 2 ? 2 : 1; }
+  function characterCardHeight() {
+    const rows = characterCardRows();
+    return Math.min(170, Math.floor((characterStripRect.h - 16 - (rows - 1) * CHARACTER_CARD_GAP) / rows));
+  }
+  function characterCardRect(index) {
+    const rows = characterCardRows();
+    const height = characterCardHeight();
+    return {
+      x: characterStripRect.x + 8 + Math.floor(index / rows) * (CHARACTER_CARD_W + CHARACTER_CARD_GAP) - characterScrollX,
+      y: characterStripRect.y + 8 + (index % rows) * (height + CHARACTER_CARD_GAP) +
+        (rows === 1 ? (characterStripRect.h - 16 - height) / 2 : 0),
+      w: CHARACTER_CARD_W,
+      h: height,
+    };
+  }
+  function maxCharacterScroll() {
+    const columns = Math.ceil(characterCards.length / characterCardRows());
+    const contentWidth = 16 + columns * (CHARACTER_CARD_W + CHARACTER_CARD_GAP) - CHARACTER_CARD_GAP;
+    return Math.max(0, contentWidth - characterStripRect.w);
+  }
+  function characterDetailOffset() {
+    const progress = Math.max(0, Math.min(1, (performance.now() - characterDetailStarted) / 220));
+    return Math.round((1 - progress) * 28);
+  }
+  function characterDetailRect() {
+    return { ...characterDetailBaseRect, x: characterDetailBaseRect.x + characterDetailOffset() };
+  }
+  function characterSelectButtonRect() {
+    const panel = characterDetailRect();
+    return { x: panel.x + 232, y: panel.y + 228, w: 180, h: 34 };
+  }
+  function showCharacterDetails(key) {
+    if (!chars[key]) return;
+    characterDetail = key;
+    characterDetailStarted = performance.now();
+  }
+  function confirmCharacterSelection() {
+    selected = characterDetail;
+    window.SELECTED_HERO = selected;
+    characterOpen = false;
+    characterPointer = null;
+    window.MULTIPLAYER.setProfile(selected, outfitColors);
+    notif = 'Đã chọn ' + chars[selected].name + '.';
+  }
   const outfitPanel = { x: 168, y: 104, w: 624, h: 300 };
   const outfitCloseRect = { x: 758, y: 110, w: 26, h: 26 };
   const outfitColorRects = () => Object.keys(colorOptions).flatMap((key, row) =>
@@ -630,8 +710,13 @@
     if (modeOpen && !canSelectMode()) modeOpen = false;
     if (characterOpen) {
       if (inR(p, characterCloseRect)) return 'characterClose';
-      for (const card of characterCards) if (inR(p, card.rect)) return 'characterCard:' + card.key;
-      return 'characterBackdrop';
+      if (inR(p, characterSelectButtonRect())) return 'characterSelect';
+      if (inR(p, characterStripRect)) {
+        for (const card of characterCards) {
+          if (inR(p, characterCardRect(card.index))) return 'characterCard:' + card.key;
+        }
+      }
+      return inR(p, characterModalRect) ? 'characterInside' : 'characterBackdrop';
     }
     if (outfitOpen) {
       if (inR(p, outfitCloseRect)) return 'outfitClose';
@@ -667,6 +752,44 @@
     hover = getHover(p);
     canvas.style.cursor = hover ? 'pointer' : 'default';
   });
+  canvas.addEventListener('pointerdown', e => {
+    if (!characterOpen || e.button !== 0 || !inR(pointer(e), characterStripRect)) return;
+    const p = pointer(e);
+    characterPointer = { id: e.pointerId, startX: p.x, startScroll: characterScrollX, moved: false };
+    e.preventDefault();
+    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!characterPointer || characterPointer.id !== e.pointerId) return;
+    const p = pointer(e);
+    if (Math.abs(p.x - characterPointer.startX) > 5) characterPointer.moved = true;
+    if (characterPointer.moved) {
+      characterScrollX = Math.max(0, Math.min(maxCharacterScroll(),
+        characterPointer.startScroll - (p.x - characterPointer.startX)));
+    }
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!characterPointer || characterPointer.id !== e.pointerId) return;
+    const drag = characterPointer;
+    characterPointer = null;
+    if (!drag.moved) {
+      const p = pointer(e);
+      const card = inR(p, characterStripRect) &&
+        characterCards.find(item => inR(p, characterCardRect(item.index)));
+      if (card) showCharacterDetails(card.key);
+    }
+    e.preventDefault();
+  });
+  canvas.addEventListener('pointercancel', e => {
+    if (characterPointer && characterPointer.id === e.pointerId) characterPointer = null;
+  });
+  canvas.addEventListener('wheel', e => {
+    if (!characterOpen || maxCharacterScroll() <= 0 || !inR(pointer(e), characterStripRect)) return;
+    characterScrollX = Math.max(0, Math.min(maxCharacterScroll(),
+      characterScrollX + (Math.abs(e.deltaX) > 0 ? e.deltaX : e.deltaY)));
+    e.preventDefault();
+  }, { passive: false });
   canvas.addEventListener('mouseleave', () => { hover = press = null; canvas.style.cursor = 'default'; });
   canvas.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
@@ -681,12 +804,9 @@
       } else if (screen === 'lobby') {
         if (press === 'start') startGame();
         else if (press.startsWith('characterCard:')) {
-          selected = press.slice('characterCard:'.length);
-          window.SELECTED_HERO = selected;
-          characterOpen = false;
-          window.MULTIPLAYER.setProfile(selected, outfitColors);
-          notif = 'Đã chọn ' + chars[selected].name + '.';
+          showCharacterDetails(press.slice('characterCard:'.length));
         }
+        else if (press === 'characterSelect') confirmCharacterSelection();
         else if (press === 'characterClose' || press === 'characterBackdrop') characterOpen = false;
         else if (press.startsWith('color:')) {
           const [, key, color] = press.split(':');
@@ -704,6 +824,9 @@
         else if (press === 'outfitClose' || press === 'outfitBackdrop') outfitOpen = false;
         else if (press === 'character') {
           characterOpen = true;
+          characterDetail = selected;
+          characterScrollX = 0;
+          characterDetailStarted = performance.now();
           modeOpen = false;
           outfitOpen = false;
           activeNav = 'character';
@@ -1320,50 +1443,101 @@
     ctx.save();
     ctx.fillStyle = 'rgba(5,8,14,.78)';
     ctx.fillRect(0, 0, W, H);
-    ctx.textAlign = 'center';
+    pxPanel(characterModalRect.x, characterModalRect.y, characterModalRect.w, characterModalRect.h,
+      'rgba(11,17,29,.98)', 'rgba(214,180,106,.78)');
+    ctx.textAlign = 'left';
     ctx.fillStyle = C.text;
     ctx.font = F.title;
-    ctx.fillText('CHỌN NHÂN VẬT', W / 2, 112);
-
+    ctx.fillText('CHỌN NHÂN VẬT', characterModalRect.x + 24, characterModalRect.y + 38);
+    ctx.fillStyle = C.muted;
+    ctx.font = F.xs;
+    ctx.fillText('KÉO NGANG ĐỂ XEM THÊM', characterStripRect.x + 4, characterModalRect.y + 61);
+    pxPanel(characterStripRect.x, characterStripRect.y, characterStripRect.w, characterStripRect.h,
+      'rgba(8,13,23,.84)', 'rgba(116,142,176,.4)');
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(characterStripRect.x, characterStripRect.y, characterStripRect.w, characterStripRect.h);
+    ctx.clip();
     for (const card of characterCards) {
-      const { x, y, w, h } = card.rect;
+      const { x, y, w, h } = characterCardRect(card.index);
+      if (x + w < characterStripRect.x || x > characterStripRect.x + characterStripRect.w) continue;
       const c = chars[card.key];
       const hot = hover === 'characterCard:' + card.key;
-      pxPanel(x, y, w, h, 'rgba(11,17,29,.97)', hot || selected === card.key ? 'rgba(214,180,106,.85)' : 'rgba(116,142,176,.55)');
+      pxPanel(x, y, w, h, 'rgba(11,17,29,.97)',
+        hot || characterDetail === card.key ? 'rgba(214,180,106,.85)' : 'rgba(116,142,176,.55)');
       if (selected === card.key) {
         ctx.fillStyle = C.gold;
-        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
-        ctx.fillText('ĐANG CHỌN', x + w / 2, y + 24);
+        ctx.font = '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.fillText('ĐANG DÙNG', x + 8, y + 16);
       }
-
-      const frame = c.manifest.anims.idle.frames[Math.floor(t / 520) % c.manifest.anims.idle.frames.length];
-      const scale = 2.55, cx = x + w / 2, cy = y + 190;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.imageSmoothingEnabled = false;
-      for (const layer of c.manifest.layers) {
-        const img = charImgs[c.prefix + ':' + frame + '/' + layer];
-        if (!img || !img.complete || !img.naturalWidth) continue;
-          const sprite = window.SPRITE_APPEARANCE.tint(img, layer);
-          ctx.drawImage(sprite, c.manifest.crop.x, c.manifest.crop.y, c.manifest.crop.w, c.manifest.crop.h,
-            -c.manifest.anchor.x * scale, -c.manifest.anchor.y * scale,
-            c.manifest.crop.w * scale, c.manifest.crop.h * scale);
-      }
-      ctx.restore();
-
+      const previewScale = Math.min(0.9, Math.max(0.7, (h - 46) / 80));
+      drawLobbyActor(card.key, outfitColors, x + w / 2, y + h - 50, previewScale, t, null, false);
       ctx.fillStyle = C.text;
-      ctx.font = F.party;
-      ctx.fillText(c.name, cx, y + 236);
+      ctx.font = '700 11px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.name, x + w / 2, y + h - 26);
       ctx.fillStyle = C.muted;
-      ctx.font = F.xs;
-      ctx.fillText(c.cls.toUpperCase() + '  |  LV.' + c.lv, cx, y + 258);
-      ctx.fillRect(x + 24, y + h - 38, w - 48, 24);
-      ctx.strokeStyle = hot || selected === card.key ? C.gold : 'rgba(214,180,106,.4)';
-      ctx.strokeRect(x + 24.5, y + h - 37.5, w - 49, 23);
-      ctx.fillStyle = C.text;
-      ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
-      ctx.fillText('CHỌN NHÂN VẬT', cx, y + h - 22);
+      ctx.font = '9px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillText('LV.' + c.lv + '  ·  ' + c.rank, x + w / 2, y + h - 11);
     }
+    if (maxCharacterScroll() > 0) {
+      const trackX = characterStripRect.x + 12, trackY = characterStripRect.y + characterStripRect.h - 10;
+      const trackW = characterStripRect.w - 24;
+      const thumbW = trackW * characterStripRect.w / (characterStripRect.w + maxCharacterScroll());
+      const thumbX = trackX + (trackW - thumbW) * characterScrollX / maxCharacterScroll();
+      ctx.fillStyle = 'rgba(116,142,176,.3)';
+      ctx.fillRect(trackX, trackY, trackW, 3);
+      ctx.fillStyle = C.gold;
+      ctx.fillRect(thumbX, trackY, thumbW, 3);
+    }
+    ctx.restore();
+
+    const detail = chars[characterDetail];
+    const panel = characterDetailRect();
+    pxPanel(panel.x, panel.y, panel.w, panel.h, 'rgba(15,22,36,.98)', 'rgba(214,180,106,.62)');
+    ctx.textAlign = 'left';
+    ctx.fillStyle = C.text;
+    ctx.font = F.party;
+    ctx.fillText(detail.name, panel.x + 18, panel.y + 27);
+    ctx.fillStyle = C.muted;
+    ctx.font = F.xs;
+    ctx.fillText(detail.role, panel.x + 18, panel.y + 45);
+    drawLobbyActor(characterDetail, outfitColors, panel.x + 72, panel.y + 190, 1.55, t, null, false);
+
+    const statsX = panel.x + 151;
+    const statsRight = panel.x + panel.w - 20;
+    let statsY = panel.y + 70;
+    detail.stats.forEach(stat => {
+      if (stat.header) {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = C.gold;
+        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.fillText(stat.header, statsX, statsY);
+        ctx.fillStyle = 'rgba(214,180,106,.35)';
+        ctx.fillRect(statsX, statsY + 5, statsRight - statsX, 1);
+        statsY += 16;
+        return;
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = C.muted;
+      ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillText(stat.label, statsX, statsY);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = C.text;
+      ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillText(stat.value, statsRight, statsY);
+      statsY += 13;
+    });
+    ctx.textAlign = 'left';
+
+    const selectRect = characterSelectButtonRect();
+    pxPanel(selectRect.x, selectRect.y, selectRect.w, selectRect.h,
+      'rgba(66,53,30,.9)', 'rgba(214,180,106,.85)');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = C.text;
+    ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillText(selected === characterDetail ? 'ĐANG ĐƯỢC CHỌN' : 'CHỌN NHÂN VẬT',
+      selectRect.x + selectRect.w / 2, selectRect.y + 21);
 
     drawModalClose(characterCloseRect);
     ctx.restore();
