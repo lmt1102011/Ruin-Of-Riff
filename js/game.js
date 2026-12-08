@@ -790,8 +790,8 @@
       if (Math.hypot(x - hero().x, y - hero().y) > 360) {
         const roll = Math.random();
         if (roll < 0.28) {
-          for (let i = 0; i < 3; i++) {
-            enemies.push(makeEnemy('bat', clamp(x + rnd(-28, 28), BOUND.x0, BOUND.x1), clamp(y + rnd(-28, 28), BOUND.y0, BOUND.y1), { scale: rnd(0.95, 1.1) }));
+          for (let i = 0; i < 4; i++) {
+            enemies.push(makeEnemy('bat', clamp(x + rnd(-30, 30), BOUND.x0, BOUND.x1), clamp(y + rnd(-30, 30), BOUND.y0, BOUND.y1), { scale: rnd(0.95, 1.1) }));
           }
         } else if (roll < 0.58) {
           for (let i = 0; i < 3; i++) {
@@ -865,9 +865,9 @@
     const hpMultiplier = Math.min(2.2, 1 + (wave - 1) * 0.12);
     const damageMultiplier = Math.min(1.6, 1 + (wave - 1) * 0.07);
     const count = stageEnemyCount(wave, players.length);
-    const batChance = wave < 2 ? 0 : Math.min(0.30, 0.14 + (wave - 2) * 0.02);
+    const batChance = wave < 2 ? 0 : Math.min(0.34, 0.18 + (wave - 2) * 0.02);
     const goblinChance = Math.min(0.55, 0.24 + (wave - 1) * 0.035);
-    const batLimit = wave < 2 ? 0 : Math.min(Math.ceil(count * 0.35), 2 + Math.floor((wave - 2) / 2));
+    const batLimit = wave < 2 ? 0 : Math.min(Math.ceil(count * 0.45), 2 + Math.floor((wave - 2) / 2));
     let batsSpawned = 0;
     let i = 0;
     while (i < count) {
@@ -885,9 +885,9 @@
 
       if (type === 'bat') {
         batsSpawned++;
-        const pack = Math.min(3, count - i); // bats swarm
+        const pack = Math.min(3 + (Math.random() < 0.45 ? 1 : 0), count - i); // bats swarm in packs
         for (let p = 0; p < pack; p++) {
-          enemies.push(makeEnemy('bat', clamp(x + rnd(-30, 30), BOUND.x0, BOUND.x1), clamp(y + rnd(-24, 24), BOUND.y0, BOUND.y1), {
+          enemies.push(makeEnemy('bat', clamp(x + rnd(-34, 34), BOUND.x0, BOUND.x1), clamp(y + rnd(-26, 26), BOUND.y0, BOUND.y1), {
             scale: rnd(0.95, 1.08),
             hpMultiplier,
             damageMultiplier,
@@ -1246,21 +1246,25 @@
   function packAdjust(enemy, dx, dy, dist) {
     let ax = dx / dist, ay = dy / dist;
     let count = 0, cx = 0, cy = 0;
+    const isBat = enemy.type === 'bat';
+    const neighborRadius = isBat ? 260 : 220;
+    const sepRadius = isBat ? 34 : 38;
+    const cohesion = isBat ? 0.34 : 0.22;
     for (const other of enemies) {
       if (other === enemy || other.dead || other.type !== enemy.type) continue;
       const ox = other.x - enemy.x;
       const oy = other.y - enemy.y;
       const d = Math.hypot(ox, oy) || 1;
-      if (d < 220) { cx += other.x; cy += other.y; count++; }
-      if (d < 38) { ax -= (ox / d) * 0.9; ay -= (oy / d) * 0.9; }
+      if (d < neighborRadius) { cx += other.x; cy += other.y; count++; }
+      if (d < sepRadius) { ax -= (ox / d) * 0.9; ay -= (oy / d) * 0.9; }
     }
     if (count > 0) {
       const mx = (cx / count) - enemy.x;
       const my = (cy / count) - enemy.y;
       const md = Math.hypot(mx, my) || 1;
       // cohesion when spread out, but not too sticky
-      ax += (mx / md) * 0.22;
-      ay += (my / md) * 0.22;
+      ax += (mx / md) * cohesion;
+      ay += (my / md) * cohesion;
     }
     const l = Math.hypot(ax, ay) || 1;
     return { x: ax / l, y: ay / l };
@@ -1381,8 +1385,11 @@
           e.t += dt;
           // bats hover/pace in packs; goblins stand idle while waiting cooldown
           if (e.type === 'bat') {
-            e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.flutter || 0)) * dt;
-            e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.flutter || 0)) * dt;
+            // keep flocking toward the pack/target while orbiting
+            e.x += dir.x * e.speed * 0.35 * dt;
+            e.y += dir.y * e.speed * 0.35 * dt;
+            e.x += (-dir.y) * e.speed * 0.22 * Math.sin(e.t * 6 + (e.flutter || 0)) * dt;
+            e.y += (dir.x) * e.speed * 0.22 * Math.cos(e.t * 6 + (e.flutter || 0)) * dt;
             e.state = 'chase';
           } else if (e.type === 'goblin') {
             if (dist > e.r + PLAYER_R + 12) {
