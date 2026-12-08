@@ -87,7 +87,7 @@
     goblin: {
       animations: {
         idle: ['assets/sprites/monster/goblin/idle/0/body.png'],
-        walk: [0, 1, 2, 3, 4, 5, 6].map(i => `assets/sprites/monster/goblin/walk/${i}/body.png`),
+        walk: [0, 1, 2, 3, 4, 5].map(i => `assets/sprites/monster/goblin/walk/${i}/body.png`), // frame 6 tr?ng t? th? idle n?n b? kh?i walk
         attack: [0, 1, 2, 3].map(i => `assets/sprites/monster/goblin/attack/${i}/body.png`),
       },
       anchor: { x: 32, y: 56 },
