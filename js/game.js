@@ -1309,7 +1309,7 @@
         const total = windup + strike + recover;
         // no movement during attack
         if (e.t >= total) {
-          e.state = 'chase'; e.t = 0; e.cd = 0.26 + rnd(0, 0.14); // quick follow-up
+          e.state = 'idle'; e.t = 0; e.cd = 0.26 + rnd(0, 0.14); // quick follow-up
           e.attackTarget = null; e.attackHitPlayer = false;
         }
       } else {
