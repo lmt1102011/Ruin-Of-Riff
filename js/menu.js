@@ -281,8 +281,8 @@
         { label: 'TỈ LỆ CHÍ MẠNG', value: '10%' },
         { header: 'NỘI TẠI' },
         { desc: [
-          'Tích lực càng lâu, sát thương và độ chuẩn càng cao.',
-          'Tích lực 100% (1.75s): +10% tỉ lệ chí mạng (20%)',
+          'Giữ đà càng lâu, nhát chém càng mạnh và chuẩn hơn.',
+          'Tích lực 100% (1.75s): +10% tỉ lệ chí mạng (→20%)',
           'và ×2 sát thương.',
         ] },
       ],
@@ -294,14 +294,14 @@
         { header: 'CƠ BẢN' },
         { label: 'DI CHUYỂN', value: '300' },
         { label: 'SÁT THƯƠNG CƠ BẢN', value: '1' },
-        { label: 'TẦM ĐÁNH', value: '320' },
+        { label: 'TẦM BẮN', value: '320' },
         { label: 'TỐC ĐỘ ĐÁNH', value: '1.1s / đòn' },
         { label: 'TỈ LỆ CHÍ MẠNG', value: '10%' },
         { header: 'NỘI TẠI' },
         { desc: [
-          'Tích lực càng lâu, sát thương và độ chuẩn càng cao.',
-          'Tích lực 100% (1.75s): +10% tỉ lệ chí mạng (20%),',
-          '×1.5 sát thương, tầm bắn 900, xuyên mục tiêu 30%.',
+          'Kéo cung càng lâu, mũi tên bay càng xa và chuẩn hơn.',
+          'Tích lực 100% (1.75s): +10% tỉ lệ chí mạng (→20%),',
+          '×1.5 sát thương, tầm 900, xuyên 30%.',
         ] },
       ],
       manifest: A, prefix: 'a',
@@ -1471,18 +1471,18 @@
         hot || characterDetail === card.key ? 'rgba(214,180,106,.85)' : 'rgba(116,142,176,.55)');
       if (selected === card.key) {
         ctx.fillStyle = C.gold;
-        ctx.font = '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
-        ctx.fillText('ĐANG DÙNG', x + 8, y + 16);
+        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.fillText('ĐANG DÙNG', x + 8, y + 17);
       }
-      const previewScale = Math.min(0.9, Math.max(0.7, (h - 46) / 80));
+      const previewScale = Math.min(1.08, Math.max(0.8, (h - 46) / 80));
       drawLobbyActor(card.key, outfitColors, x + w / 2, y + h - 50, previewScale, t, null, false);
       ctx.fillStyle = C.text;
-      ctx.font = '700 11px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 12px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(c.name, x + w / 2, y + h - 26);
       ctx.fillStyle = C.muted;
-      ctx.font = '9px "Segoe UI", Tahoma, Arial, sans-serif';
-      ctx.fillText('LV.' + c.lv + '  ·  ' + c.rank, x + w / 2, y + h - 11);
+      ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillText('LV.' + c.lv + '  ·  ' + c.rank, x + w / 2, y + h - 10);
     }
     if (maxCharacterScroll() > 0) {
       const trackX = characterStripRect.x + 12, trackY = characterStripRect.y + characterStripRect.h - 10;
@@ -1501,46 +1501,46 @@
     pxPanel(panel.x, panel.y, panel.w, panel.h, 'rgba(15,22,36,.98)', 'rgba(214,180,106,.62)');
     ctx.textAlign = 'left';
     ctx.fillStyle = C.text;
-    ctx.font = F.party;
-    ctx.fillText(detail.name, panel.x + 18, panel.y + 27);
+    ctx.font = '700 15px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillText(detail.name, panel.x + 18, panel.y + 28);
     ctx.fillStyle = C.muted;
-    ctx.font = F.xs;
-    ctx.fillText(detail.role, panel.x + 18, panel.y + 45);
-    drawLobbyActor(characterDetail, outfitColors, panel.x + 72, panel.y + 190, 1.55, t, null, false);
+    ctx.font = '12px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillText(detail.role, panel.x + 18, panel.y + 47);
+    drawLobbyActor(characterDetail, outfitColors, panel.x + 80, panel.y + 196, 1.75, t, null, false);
 
-    const statsX = panel.x + 151;
-    const statsRight = panel.x + panel.w - 20;
-    let statsY = panel.y + 70;
+    const statsX = panel.x + 165;
+    const statsRight = panel.x + panel.w - 16;
+    let statsY = panel.y + 68;
     detail.stats.forEach(stat => {
       if (stat.header) {
         ctx.textAlign = 'left';
         ctx.fillStyle = C.gold;
-        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillText(stat.header, statsX, statsY);
         ctx.fillStyle = 'rgba(214,180,106,.35)';
         ctx.fillRect(statsX, statsY + 5, statsRight - statsX, 1);
-        statsY += 16;
+        statsY += 18;
         return;
       }
       if (stat.desc) {
         ctx.textAlign = 'left';
         ctx.fillStyle = C.muted;
-        ctx.font = '9px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
         stat.desc.forEach(line => {
           ctx.fillText(line, statsX, statsY);
-          statsY += 12;
+          statsY += 14;
         });
         return;
       }
       ctx.textAlign = 'left';
       ctx.fillStyle = C.muted;
-      ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText(stat.label, statsX, statsY);
       ctx.textAlign = 'right';
       ctx.fillStyle = C.text;
-      ctx.font = '700 10px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.font = '700 12px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillText(stat.value, statsRight, statsY);
-      statsY += 13;
+      statsY += 15;
     });
     ctx.textAlign = 'left';
 
