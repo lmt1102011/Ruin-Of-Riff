@@ -1425,11 +1425,11 @@
     const slots = [cx - 170, cx + 170, cx - 300, cx + 300];
     members.slice(0, 3).forEach((m, i) => {
       const hero = m.hero === 'archer' ? 'archer' : 'swordsman';
-      drawLobbyActor(hero, m.palette || null, slots[i], cy + 2, 4, t, m.name || 'Player', false);
+      drawLobbyActor(hero, m.palette || null, slots[i], cy + 2, 5.3, t, m.name || 'Player', false);
     });
 
     // local player
-    drawLobbyActor(selected, outfitColors, cx, cy, 4.5, t, playerName || (mp && mp.playerName) || 'Bạn', true);
+    drawLobbyActor(selected, outfitColors, cx, cy, 6.0, t, playerName || (mp && mp.playerName) || 'Bạn', true);
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = C.text;
