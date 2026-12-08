@@ -1379,14 +1379,20 @@
           }
         } else {
           e.t += dt;
-          // bats hover/pace in packs; goblins hold position (idle) before next strike
+          // bats hover/pace in packs; goblins stand idle while waiting cooldown
           if (e.type === 'bat') {
             e.x += (-dir.y) * e.speed * 0.18 * Math.sin(e.t * 6 + (e.flutter || 0)) * dt;
             e.y += (dir.x) * e.speed * 0.18 * Math.cos(e.t * 6 + (e.flutter || 0)) * dt;
-          } else if (e.type === 'goblin' && dist > e.r + PLAYER_R + 12) {
-            // inch closer so the hit can actually connect, but no lunge-attack
-            e.x += dir.x * e.speed * 0.45 * dt;
-            e.y += dir.y * e.speed * 0.45 * dt;
+            e.state = 'chase';
+          } else if (e.type === 'goblin') {
+            if (dist > e.r + PLAYER_R + 12) {
+              // inch closer so the hit can actually connect, but no lunge-attack
+              e.x += dir.x * e.speed * 0.45 * dt;
+              e.y += dir.y * e.speed * 0.45 * dt;
+              e.state = 'chase';
+            } else {
+              e.state = 'idle'; // ??ng y?n ch? h?i ??n -> d?ng idle, kh?ng d?ng walk
+            }
           }
         }
       } else {
@@ -1995,12 +2001,13 @@
       const strike = 0.28;
       const inStrike = attacking && e.t >= windup && e.t < (windup + strike);
       const inWindup = attacking && e.t < windup;
+      // walk ch? khi ?ang di chuy?n (chase). ??ng y?n/ch? ??nh = idle.
       const frames = inStrike ? sprite.animations.attack : (moving ? sprite.animations.walk : sprite.animations.idle);
       const frame = inStrike
         ? Math.min(frames.length - 1, Math.floor(clamp((e.t - windup) / strike, 0, 0.999) * frames.length))
         : moving
           ? Math.floor(e.t * 12) % frames.length
-          : 0;
+          : Math.floor(e.t * 4) % frames.length; // idle animation when standing still
       const sourcePath = frames[frame];
       const sc = (e.scale || 1) * 1.35;
       const w = Math.round(sprite.w * sc), h = Math.round(sprite.h * sc);
