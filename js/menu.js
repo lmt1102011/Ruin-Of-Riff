@@ -890,12 +890,29 @@
     }
   });
 
-  function drawImageCover(img, dx, dy, dw, dh) {
+  function drawImageCover(img, dx, dy, dw, dh, opts = {}) {
     if (!img.complete || !img.naturalWidth) { ctx.fillStyle = '#111'; ctx.fillRect(dx, dy, dw, dh); return; }
     const ir = img.width / img.height, r = dw / dh;
     let sw = img.width, sh = img.height, sx0 = 0, sy0 = 0;
     if (ir > r) { sw = sh * r; sx0 = (img.width - sw) / 2; }
     else { sh = sw / r; sy0 = (img.height - sh) / 2; }
+    const driftX = opts.driftX || 0;
+    const driftY = opts.driftY || 0;
+    const zoom = opts.zoom || 1;
+    if (zoom !== 1) {
+      const cx = sx0 + sw / 2 + driftX;
+      const cy = sy0 + sh / 2 + driftY;
+      sw /= zoom; sh /= zoom;
+      sx0 = cx - sw / 2;
+      sy0 = cy - sh / 2;
+    } else {
+      sx0 += driftX;
+      sy0 += driftY;
+    }
+    const maxX = Math.max(0, img.width - sw);
+    const maxY = Math.max(0, img.height - sh);
+    sx0 = Math.max(0, Math.min(maxX, sx0));
+    sy0 = Math.max(0, Math.min(maxY, sy0));
     ctx.drawImage(img, sx0, sy0, sw, sh, dx, dy, dw, dh);
   }
 
@@ -904,7 +921,10 @@
     const tx = -(mx / W - 0.5) * 2, ty = -(my / H - 0.5) * 2;
     ox += (tx - ox) * 0.06; oy += (ty - oy) * 0.06;
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(bg, -PAD + ox * 5, -PAD + oy * 3, W + PAD * 2, H + PAD * 2);
+    // subtle ambient drift so menu feels alive even when idle
+    const bgDriftX = Math.sin(t * 0.00010) * 10 + Math.sin(t * 0.00004) * 4;
+    const bgDriftY = Math.cos(t * 0.00008) * 6;
+    ctx.drawImage(bg, -PAD + ox * 5 + bgDriftX, -PAD + oy * 3 + bgDriftY, W + PAD * 2, H + PAD * 2);
     const idleX = Math.sin(t * 0.00035) * 6 + Math.sin(t * 0.00018) * 2;
     const idleY = Math.max(0, Math.sin(t * 0.00055) * 4.5 + Math.sin(t * 0.00028) * 1.5);
     const rsx = ox * 3 + idleX, rsy = Math.max(0, oy * 2) + idleY;
@@ -926,7 +946,9 @@
   function drawLobby(t) {
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = true;
-    drawImageCover(lobbyBg, 0, 0, W, H);
+    const driftX = Math.sin(t * 0.00008) * 18;
+    const driftY = Math.cos(t * 0.00006) * 10;
+    drawImageCover(lobbyBg, 0, 0, W, H, { driftX, driftY, zoom: 1.04 });
 
     ctx.fillStyle = 'rgba(8,12,20,.22)';
     ctx.fillRect(0, 0, W, H);
@@ -1141,7 +1163,9 @@
   function drawLobby(t) {
     ctx.clearRect(0, 0, W, H);
     ctx.imageSmoothingEnabled = true;
-    drawImageCover(lobbyBg, 0, 0, W, H);
+    const driftX = Math.sin(t * 0.00008) * 18;
+    const driftY = Math.cos(t * 0.00006) * 10;
+    drawImageCover(lobbyBg, 0, 0, W, H, { driftX, driftY, zoom: 1.04 });
 
     ctx.fillStyle = 'rgba(8,12,20,.22)';
     ctx.fillRect(0, 0, W, H);

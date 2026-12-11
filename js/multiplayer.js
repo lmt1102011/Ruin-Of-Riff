@@ -425,6 +425,37 @@
       emit({ ...message, type: 'enemy-hit', playerId: connection.peer });
       return;
     }
+    if (message.type === 'stage-skip-vote') {
+      const vote = {
+        type: 'stage-skip-vote',
+        playerId: connection.peer,
+        active: !!message.active,
+      };
+      emit(vote);
+      for (const client of hostConnections.values()) {
+        if (client.open) sendData(client, vote);
+      }
+      return;
+    }
+    if (message.type === 'item-drop-spawn') {
+      const drop = message.drop && typeof message.drop === 'object' ? { ...message.drop, ownerId: connection.peer } : null;
+      if (!drop || !drop.uid || !drop.type) return;
+      const payload = { type: 'item-drop-spawn', drop };
+      emit(payload);
+      for (const client of hostConnections.values()) {
+        if (client.open) sendData(client, payload);
+      }
+      return;
+    }
+    if (message.type === 'item-drop-pickup') {
+      const payload = { type: 'item-drop-pickup', uid: message.uid, playerId: connection.peer };
+      if (!payload.uid) return;
+      emit(payload);
+      for (const client of hostConnections.values()) {
+        if (client.open) sendData(client, payload);
+      }
+      return;
+    }
     if (message.type === 'return-to-lobby') {
       if (!room) return;
       room.started = false;
@@ -525,7 +556,7 @@
       emit(message);
       return;
     }
-    if (message.type === 'world-state' || message.type === 'game-start' || message.type === 'game-ended') {
+    if (message.type === 'world-state' || message.type === 'game-start' || message.type === 'game-ended' || message.type === 'stage-skip-vote' || message.type === 'item-drop-spawn' || message.type === 'item-drop-pickup') {
       if (message.room) syncRoom(message.room);
       emit(message);
       return;
@@ -1035,9 +1066,48 @@
     }
   }
 
-  function sendEnemyHit(enemyId, damage, kind) {
+  function sendEnemyHit(enemyId, damage, kind, critical = false, itemEffects = null, itemBonus = false) {
     if (room && room.ownerId !== playerId && guestConnection && guestConnection.open) {
-      sendData(guestConnection, { type: 'enemy-hit', enemyId, damage, kind });
+      sendData(guestConnection, { type: 'enemy-hit', enemyId, damage, kind, critical, itemEffects, itemBonus });
+    }
+  }
+
+  function sendStageSkipVote(active) {
+    if (!room) return;
+    const message = { type: 'stage-skip-vote', active: !!active };
+    if (room.ownerId === playerId) {
+      emit({ ...message, playerId });
+      for (const connection of hostConnections.values()) {
+        if (connection.open) sendData(connection, { ...message, playerId });
+      }
+    } else if (guestConnection && guestConnection.open) {
+      sendData(guestConnection, message);
+    }
+  }
+
+  function sendItemDropSpawn(drop) {
+    if (!room || !drop) return;
+    const message = { type: 'item-drop-spawn', drop };
+    if (room.ownerId === playerId) {
+      emit({ ...message, drop: { ...drop, ownerId: playerId } });
+      for (const connection of hostConnections.values()) {
+        if (connection.open) sendData(connection, { ...message, drop: { ...drop, ownerId: playerId } });
+      }
+    } else if (guestConnection && guestConnection.open) {
+      sendData(guestConnection, message);
+    }
+  }
+
+  function sendItemDropPickup(uid) {
+    if (!room || !uid) return;
+    const message = { type: 'item-drop-pickup', uid };
+    if (room.ownerId === playerId) {
+      emit({ ...message, playerId });
+      for (const connection of hostConnections.values()) {
+        if (connection.open) sendData(connection, { ...message, playerId });
+      }
+    } else if (guestConnection && guestConnection.open) {
+      sendData(guestConnection, message);
     }
   }
 
@@ -1054,6 +1124,9 @@
     publishState,
     publishWorld,
     sendEnemyHit,
+    sendStageSkipVote,
+    sendItemDropSpawn,
+    sendItemDropPickup,
     get connected() { return !!peer && !peer.destroyed && !!playerId; },
     get playerId() { return playerId; },
     get playerName() { return playerName; },
