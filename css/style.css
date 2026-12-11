@@ -63,6 +63,37 @@ body {
 }
 .fullscreen-gate__panel button:hover { background: #25334b; }
 .fullscreen-gate__panel small { color: #b9ab8f; font-size: 13px; }
+#rotate-prompt {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: none;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 8, 14, .96);
+  color: #f2ead8;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  text-align: center;
+}
+.rotate-prompt__panel {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  max-width: 420px;
+}
+.rotate-prompt__panel p { font-size: 20px; font-weight: 700; }
+.rotate-prompt__panel button {
+  padding: 14px 22px;
+  border: 2px solid #d6b46a;
+  background: #182238;
+  color: #f2ead8;
+  font: 700 12px "Segoe UI", Tahoma, Arial, sans-serif;
+  cursor: pointer;
+}
+.rotate-prompt__panel small { color: #b9ab8f; font-size: 13px; line-height: 1.6; }
+@media (orientation: portrait) and (max-width: 900px) and (pointer: coarse) {
+  #rotate-prompt { display: grid; }
+}
 #social-dialog {
   position: fixed;
   inset: 0;

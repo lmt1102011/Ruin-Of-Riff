@@ -13,6 +13,13 @@
   const fullscreenButton = fullscreenGate.querySelector('button');
   let fullscreenRequest = null;
   let wasFullscreen = false;
+  const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+  let landscapeLockUnavailable = false;
+  const rotatePrompt = document.createElement('div');
+  rotatePrompt.id = 'rotate-prompt';
+  rotatePrompt.innerHTML = '<div class="rotate-prompt__panel"><p>Vui lòng xoay điện thoại ngang</p><button type="button">THỬ XOAY NGANG</button><small>Nếu máy không tự xoay, hãy bật Tự động xoay rồi xoay ngang thiết bị.</small></div>';
+  document.body.appendChild(rotatePrompt);
+  const rotateButton = rotatePrompt.querySelector('button');
 
   function isFullscreen() {
     return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
@@ -45,7 +52,26 @@
       return Promise.resolve(false);
     }
   }
-  fullscreenButton.addEventListener('click', () => ensureFullscreen(true));
+  async function lockLandscape() {
+    const orientation = window.screen && window.screen.orientation;
+    if (!isTouchDevice || landscapeLockUnavailable || !orientation || typeof orientation.lock !== 'function') return false;
+    try {
+      await orientation.lock('landscape');
+      return true;
+    } catch (error) {
+      landscapeLockUnavailable = true;
+      console.warn('Could not lock landscape orientation.', error);
+      return false;
+    }
+  }
+  async function requestLandscape() {
+    const fullscreen = await ensureFullscreen(!isTouchDevice);
+    if (fullscreen) await lockLandscape();
+  }
+  fullscreenButton.addEventListener('click', async () => {
+    if (await ensureFullscreen(true)) await lockLandscape();
+  });
+  rotateButton.addEventListener('click', requestLandscape);
   document.addEventListener('fullscreenchange', () => {
     if (isFullscreen()) {
       wasFullscreen = true;
@@ -56,7 +82,13 @@
   });
   // Auto-try on load; browsers usually block this, so fail silently then retry on first gesture.
   ensureFullscreen(false);
-  window.addEventListener('pointerdown', () => { if (!isFullscreen()) ensureFullscreen(false); }, { passive: true });
+  window.addEventListener('pointerdown', e => {
+    if (isTouchDevice) {
+      if (!rotatePrompt.contains(e.target)) requestLandscape();
+    } else if (!isFullscreen()) {
+      ensureFullscreen(false);
+    }
+  }, { passive: true });
   window.addEventListener('keydown', () => { if (!isFullscreen()) ensureFullscreen(false); }, { passive: true });
 
   // --- Social dialog (name / invite / join) ---
@@ -627,16 +659,20 @@
   async function enterLobby() {
     let name = playerName || '';
     try { name = name || localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
-    const entered = await askSocialInput({
-      title: 'TÊN NHÂN VẬT',
-      message: 'Nhập tên để hiển thị trong sảnh.',
-      label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
-      placeholder: 'Nhập tên nhân vật',
-      initial: name || '',
-      submit: 'VÀO SẢNH',
-    });
-    if (entered === null) return; // user cancelled
-    name = entered.trim();
+    if (isTouchDevice) {
+      if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) name = 'Player';
+    } else {
+      const entered = await askSocialInput({
+        title: 'TÊN NHÂN VẬT',
+        message: 'Nhập tên để hiển thị trong sảnh.',
+        label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
+        placeholder: 'Nhập tên nhân vật',
+        initial: name || '',
+        submit: 'VÀO SẢNH',
+      });
+      if (entered === null) return; // user cancelled
+      name = entered.trim();
+    }
     if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
       notif = 'Tên không hợp lệ (2-16 ký tự).';
       return;
@@ -750,7 +786,7 @@
     return null;
   }
 
-  canvas.addEventListener('mousemove', e => {
+  canvas.addEventListener('pointermove', e => {
     const p = pointer(e);
     mx = p.x; my = p.y;
     hover = getHover(p);
@@ -795,12 +831,15 @@
     e.preventDefault();
   }, { passive: false });
   canvas.addEventListener('mouseleave', () => { hover = press = null; canvas.style.cursor = 'default'; });
-  canvas.addEventListener('mousedown', e => {
+  canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
-    ensureFullscreen();
+    if (characterPointer && characterPointer.id === e.pointerId) {
+      press = null;
+      return;
+    }
     press = getHover(pointer(e));
   });
-  window.addEventListener('mouseup', e => {
+  window.addEventListener('pointerup', e => {
     const h = getHover(pointer(e));
     if (press && h === press) {
       if (screen === 'title' && press === 'playTitle') {
@@ -866,6 +905,7 @@
     }
     press = null;
   });
+  window.addEventListener('pointercancel', () => { press = null; });
   window.addEventListener('keydown', e => {
     if (socialDialog.classList.contains('is-visible')) {
       if (e.key === 'Escape') closeSocialDialog(null);
