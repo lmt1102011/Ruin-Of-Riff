@@ -10,12 +10,18 @@
   ctx.imageSmoothingEnabled = false;
 
   const VIEW_W = 960, VIEW_H = 540, SCALE = 3;
+  const TOUCH_UI = navigator.maxTouchPoints > 0 ||
+    !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const ZOOM_BASE = 0.8, ZOOM_MIN = 0.62; // zoom động, mức vừa phải khi cung đã căng
-  const SETTINGS_BUTTON = { x: 18, y: 18, size: 44 };
+  const SETTINGS_BUTTON = { x: 18, y: 18, size: TOUCH_UI ? 56 : 44 };
   const SETTINGS_PANEL = { x: 316, y: 154, w: 328, h: 232 };
-  const SETTINGS_CLOSE = { x: 606, y: 166, w: 24, h: 24 };
+  const SETTINGS_CLOSE = TOUCH_UI
+    ? { x: 600, y: 160, w: 34, h: 34 }
+    : { x: 606, y: 166, w: 24, h: 24 };
   const VOLUME_SLIDER = { x: 374, y: 278, w: 212, h: 12 };
-  const SETTINGS_EXIT = { x: 380, y: 326, w: 200, h: 42 };
+  const SETTINGS_EXIT = TOUCH_UI
+    ? { x: 370, y: 322, w: 220, h: 50 }
+    : { x: 380, y: 326, w: 200, h: 42 };
   const STAGE_SUMMARY_PANEL = { x: 300, y: 118, w: 360, h: 320 };
   let zoom = ZOOM_BASE, seeW = VIEW_W / zoom, seeH = VIEW_H / zoom;
   const WORLD_W = 1920, WORLD_H = 1440;
@@ -23,7 +29,13 @@
   MINIMAP.x = VIEW_W - MINIMAP.w - MINIMAP.margin;
   MINIMAP.scaleX = MINIMAP.w / WORLD_W;
   MINIMAP.scaleY = MINIMAP.h / WORLD_H;
-  const INVENTORY_BUTTON = { x: MINIMAP.x + MINIMAP.w - 36, y: MINIMAP.y + MINIMAP.h + 8, w: 36, h: 36 };
+  const inventoryButtonSize = TOUCH_UI ? 50 : 36;
+  const INVENTORY_BUTTON = {
+    x: MINIMAP.x + MINIMAP.w - inventoryButtonSize,
+    y: MINIMAP.y + MINIMAP.h + 8,
+    w: inventoryButtonSize,
+    h: inventoryButtonSize,
+  };
   const INVENTORY_PANEL = { x: 64, y: 40, w: 832, h: 460 };
   const SPEED = 240, ARCHER_SPEED = 300; // cung thủ đi nhanh hơn kiếm sĩ một chút
   const DASH_SPEED = 780, DASH_TIME = 0.16, DASH_CD = 0.6;
@@ -131,6 +143,7 @@
   const queue = { attack: 0, dash: 0 };
   const moveStick = { pointerId: null, x: 0, y: 0, strength: 0 };
   const aimStick = { pointerId: null, x: 0, y: 0, strength: 0, engaged: false };
+  let dashPointerId = null, volumeSliderPointerId = null;
   let touchControlsUsed = false, touchAimActive = false, touchAimX = 1, touchAimY = 0;
   let settingsOpen = false;
   let inventoryOpen = false;
@@ -153,13 +166,12 @@
   let active = window.SELECTED_HERO || 'swordsman', pressTarget = null;
   function hero() { return active === 'archer' ? a : p; }
   function touchControlsAvailable() {
-    return touchControlsUsed || navigator.maxTouchPoints > 0 ||
-      !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    return touchControlsUsed || TOUCH_UI;
   }
   function touchStickLayout() {
     const bounds = canvas.getBoundingClientRect();
     const unit = bounds.width > 0 ? canvas.width / bounds.width : 1;
-    const radius = 56 * unit;
+    const radius = 68 * unit;
     const margin = 22 * unit;
     const labelGap = 16 * unit;
     const centerY = canvas.height - margin - radius - labelGap;
@@ -169,9 +181,20 @@
       aim: { x: canvas.width - margin - radius, y: centerY },
     };
   }
+  function touchDashLayout() {
+    const layout = touchStickLayout();
+    return {
+      x: layout.aim.x,
+      y: layout.aim.y - layout.radius * 2.15,
+      radius: 40 * layout.unit,
+      hitRadius: 54 * layout.unit,
+      unit: layout.unit,
+    };
+  }
   function clearTouchControls() {
     moveStick.pointerId = null; moveStick.x = moveStick.y = moveStick.strength = 0;
     aimStick.pointerId = null; aimStick.x = aimStick.y = aimStick.strength = 0;
+    dashPointerId = null;
     aimStick.engaged = false;
     touchAimActive = false;
   }
@@ -418,6 +441,7 @@
   addEventListener('mouseup', e => {
     if (volumeSliderDragging) {
       volumeSliderDragging = false;
+      volumeSliderPointerId = null;
       return;
     }
     if (settingsOpen || inventoryOpen) return;
@@ -461,6 +485,10 @@
       y: (event.clientY - bounds.top) * canvas.height / bounds.height,
     };
   }
+  function pointInRect(point, rect, padding = 0) {
+    return point.x >= rect.x - padding && point.x <= rect.x + rect.w + padding &&
+      point.y >= rect.y - padding && point.y <= rect.y + rect.h + padding;
+  }
   function updateMoveStick(point) {
     const layout = touchStickLayout();
     const dx = point.x - layout.move.x, dy = point.y - layout.move.y;
@@ -495,9 +523,20 @@
     }
   }
   canvas.addEventListener('pointerdown', event => {
+    const isTouch = event.pointerType === 'touch' || event.pointerType === 'pen';
     if (inventoryOpen) {
       const point = pointerCanvasPoint(event);
       invPointer.x = point.x; invPointer.y = point.y; invPointer.touch = event.pointerType === 'touch';
+      if (isTouch && pointInRect(point, getInventoryCloseRect(), 12)) {
+        closeInventory();
+        event.preventDefault();
+        return;
+      }
+      if (isTouch && !pointInRect(point, INVENTORY_PANEL)) {
+        closeInventory();
+        event.preventDefault();
+        return;
+      }
       const r = getInventoryRects().stats;
       if (point.x >= r.x && point.x <= r.x + r.w && point.y >= r.y && point.y <= r.y + r.h) {
         inventoryScrollDrag = { id: event.pointerId, startY: point.y, startScroll: inventoryScroll };
@@ -517,10 +556,59 @@
       }
       // tap outside panel closes on pointerup/click logic; keep going
     }
-    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
+    if (!isTouch) return;
     touchControlsUsed = true;
-    if (settingsOpen || inventoryOpen || stageSummary) return;
     const point = pointerCanvasPoint(event);
+    if (stageSummary) {
+      if (pointInRect(point, getSummaryButton(), 14)) confirmStageSummary();
+      event.preventDefault();
+      return;
+    }
+    if (stageClearing && stagePhase === 'intermission' && !inventoryOpen && !settingsOpen &&
+        pointInRect(point, getSkipWaveButton(), 12)) {
+      toggleWaveSkipVote();
+      event.preventDefault();
+      return;
+    }
+    if (settingsOpen) {
+      if (pointInRect(point, SETTINGS_CLOSE, 12)) {
+        settingsOpen = false;
+      } else if (pointInRect(point, SETTINGS_EXIT, 12)) {
+        returnToLobbyFromSettings();
+      } else if (pointInRect(point, {
+        x: VOLUME_SLIDER.x, y: VOLUME_SLIDER.y - 14,
+        w: VOLUME_SLIDER.w, h: VOLUME_SLIDER.h + 28,
+      }, 8)) {
+        volumeSliderDragging = true;
+        volumeSliderPointerId = event.pointerId;
+        setVolumeFromPointer(event);
+        if (event.isTrusted && canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+      } else if (!pointInRect(point, SETTINGS_PANEL)) {
+        settingsOpen = false;
+      }
+      event.preventDefault();
+      return;
+    }
+    if (pointInRect(point, INVENTORY_BUTTON, 8)) {
+      openInventory();
+      event.preventDefault();
+      return;
+    }
+    if (pointInRect(point, SETTINGS_BUTTON, 8)) {
+      openSettings();
+      event.preventDefault();
+      return;
+    }
+    if (inventoryOpen) return;
+    const dash = touchDashLayout();
+    if (dashPointerId === null &&
+        Math.hypot(point.x - dash.x, point.y - dash.y) <= dash.hitRadius) {
+      dashPointerId = event.pointerId;
+      queue.dash++;
+      event.preventDefault();
+      if (event.isTrusted && canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     const layout = touchStickLayout();
     if (moveStick.pointerId === null &&
         Math.hypot(point.x - layout.move.x, point.y - layout.move.y) <= layout.hitRadius) {
@@ -540,6 +628,11 @@
   addEventListener('pointermove', event => {
     const pp = pointerCanvasPoint(event);
     invPointer.x = pp.x; invPointer.y = pp.y; invPointer.overCanvas = true; invPointer.touch = event.pointerType === 'touch';
+    if (volumeSliderDragging && event.pointerId === volumeSliderPointerId) {
+      setVolumeFromPointer(event);
+      event.preventDefault();
+      return;
+    }
     if (inventoryOpen && invDrag && event.pointerId === invDrag.pointerId) {
       const dx = pp.x - invDrag.startX;
       const dy = pp.y - invDrag.startY;
@@ -614,7 +707,12 @@
 
   function releaseTouchStick(event) {
     if (inventoryScrollDrag && event.pointerId === inventoryScrollDrag.id) inventoryScrollDrag = null;
+    if (volumeSliderDragging && event.pointerId === volumeSliderPointerId) {
+      volumeSliderDragging = false;
+      volumeSliderPointerId = null;
+    }
     if (finishInventoryDrag(event, event.type === 'pointercancel')) return;
+    if (event.pointerId === dashPointerId) dashPointerId = null;
     if (event.pointerId === moveStick.pointerId) {
       moveStick.pointerId = null;
       moveStick.x = moveStick.y = moveStick.strength = 0;
@@ -3466,6 +3564,24 @@
     };
     drawStick(layout.move, moveStick, 'MOVE', moveStick.pointerId !== null);
     drawStick(layout.aim, aimStick, 'AIM / ATTACK', aimStick.engaged);
+
+    const dash = touchDashLayout();
+    const ready = hero().dashCd <= 0;
+    ctx.save();
+    ctx.globalAlpha = dashPointerId !== null ? 0.96 : ready ? 0.78 : 0.48;
+    ctx.beginPath();
+    ctx.arc(dash.x, dash.y, dash.radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#101827';
+    ctx.fill();
+    ctx.strokeStyle = ready ? '#d6b46a' : '#69758a';
+    ctx.lineWidth = 3 * dash.unit;
+    ctx.stroke();
+    ctx.fillStyle = ready ? '#f2ead8' : '#b9ab8f';
+    ctx.font = `700 ${11 * dash.unit}px "Segoe UI", Tahoma, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ready ? 'DASH' : Math.ceil(hero().dashCd), dash.x, dash.y);
+    ctx.restore();
   }
 
   function drawSettingsButton() {

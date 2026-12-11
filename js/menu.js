@@ -13,7 +13,9 @@
   const fullscreenButton = fullscreenGate.querySelector('button');
   let fullscreenRequest = null;
   let wasFullscreen = false;
-  const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+  const isTouchDevice = navigator.maxTouchPoints > 0 ||
+    window.matchMedia('(pointer: coarse)').matches;
+  if (isTouchDevice) document.documentElement.classList.add('touch-device');
   let landscapeLockUnavailable = false;
   const rotatePrompt = document.createElement('div');
   rotatePrompt.id = 'rotate-prompt';
@@ -268,6 +270,7 @@
   try { playerName = localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
   const inviteQueue = [];
   let invitePromptActive = false;
+  let pendingInviteGameStart = null;
 
   const colorOptions = {
     coat: ['#5579b8', '#b64f58', '#548b69', '#bd9144'],
@@ -347,6 +350,9 @@
     return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
   };
   const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+  const hitR = (p, r, padX = 10, padY = 10) => inR(p, isTouchDevice
+    ? { x: r.x - padX, y: r.y - padY, w: r.w + padX * 2, h: r.h + padY * 2 }
+    : r);
 
   function pxPanel(x, y, w, h, fill = C.panel, border = C.line) {
     ctx.save();
@@ -381,7 +387,9 @@
   }
 
   const UI = {
-    nav: i => ({ x: 18, y: 118 + i * 62, w: 56, h: 56 }),
+    nav: i => isTouchDevice
+      ? ({ x: 14, y: 100 + i * 70, w: 64, h: 64 })
+      : ({ x: 18, y: 118 + i * 62, w: 56, h: 56 }),
     start: { x: 714, y: 450, w: 208, h: 74 },
     party: { x: W - 226, y: 100, w: 212, h: 292 },
     pickS: { x: W / 2 - 250, y: H / 2 - 40, w: 60, h: 120 },
@@ -395,13 +403,17 @@
     return { x: modePanelRect.x + i * (w + gap), y: modePanelRect.y, w, h: 300 };
   });
   const partyInviteRects = () => [1, 2, 3].map(i => ({
-    x: UI.party.x + 118,
-    y: UI.party.y + 49 + i * 50 + 12,
-    w: 76,
-    h: 20,
+    x: UI.party.x + (isTouchDevice ? 106 : 118),
+    y: UI.party.y + 49 + i * 50 + (isTouchDevice ? 6 : 12),
+    w: isTouchDevice ? 92 : 76,
+    h: isTouchDevice ? 32 : 20,
   }));
-  const joinRoomRect = { x: UI.party.x + 12, y: UI.party.y + 266, w: 72, h: 18 };
-  const copyRoomRect = { x: UI.party.x + 92, y: UI.party.y + 266, w: 110, h: 18 };
+  const joinRoomRect = isTouchDevice
+    ? { x: UI.party.x + 8, y: UI.party.y + 256, w: 84, h: 32 }
+    : { x: UI.party.x + 12, y: UI.party.y + 266, w: 72, h: 18 };
+  const copyRoomRect = isTouchDevice
+    ? { x: UI.party.x + 100, y: UI.party.y + 256, w: 104, h: 32 }
+    : { x: UI.party.x + 92, y: UI.party.y + 266, w: 110, h: 18 };
   const modeCloseRect = { x: 904, y: 194, w: 26, h: 26 };
   const characterModalRect = { x: 70, y: 74, w: 820, h: 392 };
   const characterStripRect = { x: 92, y: 145, w: 300, h: 274 };
@@ -659,20 +671,16 @@
   async function enterLobby() {
     let name = playerName || '';
     try { name = name || localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
-    if (isTouchDevice) {
-      if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) name = 'Player';
-    } else {
-      const entered = await askSocialInput({
-        title: 'TÊN NHÂN VẬT',
-        message: 'Nhập tên để hiển thị trong sảnh.',
-        label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
-        placeholder: 'Nhập tên nhân vật',
-        initial: name || '',
-        submit: 'VÀO SẢNH',
-      });
-      if (entered === null) return; // user cancelled
-      name = entered.trim();
-    }
+    const entered = await askSocialInput({
+      title: 'TÊN NHÂN VẬT',
+      message: 'Nhập tên để hiển thị trong sảnh.',
+      label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
+      placeholder: 'Nhập tên nhân vật',
+      initial: name || '',
+      submit: 'VÀO SẢNH',
+    });
+    if (entered === null) return; // user cancelled
+    name = entered.trim();
     if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
       notif = 'Tên không hợp lệ (2-16 ký tự).';
       return;
@@ -695,6 +703,7 @@
     try {
       while (inviteQueue.length) {
         const invitation = inviteQueue.shift();
+        pendingInviteGameStart = null;
         const accepted = await askSocialConfirmation({
           title: 'LỜI MỜI VÀO PHÒNG',
           message: (invitation.from && invitation.from.name ? invitation.from.name : 'Người chơi') + ' mời bạn vào phòng. Kết nối sẽ truyền trực tiếp P2P.',
@@ -706,8 +715,16 @@
             await window.MULTIPLAYER.acceptInvite(invitation.invitationId);
             screen = 'lobby';
             notif = 'Đã vào phòng.';
-            if (window.MULTIPLAYER.room && window.MULTIPLAYER.room.started) launchGame();
+            const room = window.MULTIPLAYER.room;
+            const startMessage = pendingInviteGameStart;
+            pendingInviteGameStart = null;
+            if ((room && room.started) || startMessage) {
+              const mode = (startMessage && startMessage.room && startMessage.room.mode) ||
+                (room && room.mode);
+              launchGame(mode);
+            }
           } else {
+            pendingInviteGameStart = null;
             await window.MULTIPLAYER.declineInvite(invitation.invitationId);
           }
         } catch (error) {
@@ -733,8 +750,12 @@
       processInviteQueue();
     } else if (data.type === 'player-joined' && data.player) {
       notif = (data.player.name || 'Người chơi') + ' đã vào sảnh.';
-    } else if (data.type === 'game-start' && screen === 'lobby') {
-      launchGame();
+    } else if (data.type === 'game-start') {
+      if (screen === 'lobby') {
+        launchGame(data.room && data.room.mode);
+      } else if (invitePromptActive) {
+        pendingInviteGameStart = data;
+      }
     } else if (data.type === 'game-ended') {
       if (window.STAGE_SUMMARY_ACTIVE) return;
       returnToLobby();
@@ -746,42 +767,42 @@
   });
 
   function getHover(p) {
-    if (screen === 'title') return inR(p, Rm.play) ? 'playTitle' : null;
+    if (screen === 'title') return hitR(p, Rm.play, 16, 16) ? 'playTitle' : null;
     if (modeOpen && !canSelectMode()) modeOpen = false;
     if (characterOpen) {
-      if (inR(p, characterCloseRect)) return 'characterClose';
-      if (inR(p, characterSelectButtonRect())) return 'characterSelect';
+      if (hitR(p, characterCloseRect, 10, 10)) return 'characterClose';
+      if (hitR(p, characterSelectButtonRect(), 10, 10)) return 'characterSelect';
       if (inR(p, characterStripRect)) {
         for (const card of characterCards) {
-          if (inR(p, characterCardRect(card.index))) return 'characterCard:' + card.key;
+          if (hitR(p, characterCardRect(card.index), 6, 6)) return 'characterCard:' + card.key;
         }
       }
       return inR(p, characterModalRect) ? 'characterInside' : 'characterBackdrop';
     }
     if (outfitOpen) {
-      if (inR(p, outfitCloseRect)) return 'outfitClose';
-      const color = outfitColorRects().find(r => inR(p, r));
+      if (hitR(p, outfitCloseRect, 10, 10)) return 'outfitClose';
+      const color = outfitColorRects().find(r => hitR(p, r, 5, 5));
       if (color) return 'color:' + color.key + ':' + color.color;
       return 'outfitBackdrop';
     }
     if (modeOpen) {
-      if (inR(p, modeCloseRect)) return 'modeClose';
+      if (hitR(p, modeCloseRect, 10, 10)) return 'modeClose';
       const rects = modeRects();
       for (let i = 0; i < rects.length; i++) {
-        if (inR(p, rects[i])) return 'modePanel' + i;
+        if (hitR(p, rects[i], 6, 6)) return 'modePanel' + i;
       }
       return 'modeBackdrop';
     }
-    if (inR(p, UI.start)) return 'start';
-    if (inR(p, joinRoomRect)) return 'joinRoom';
-    if (inR(p, copyRoomRect)) return 'copyRoom';
+    if (hitR(p, UI.start, 12, 12)) return 'start';
+    if (hitR(p, joinRoomRect, 4, 12)) return 'joinRoom';
+    if (hitR(p, copyRoomRect, 4, 12)) return 'copyRoom';
     const invites = partyInviteRects();
     for (let i = 0; i < invites.length; i++) {
-      if (inR(p, invites[i])) return 'invite' + (i + 2);
+      if (hitR(p, invites[i], 8, 12)) return 'invite' + (i + 2);
     }
     const items = visibleNavItems();
     for (let i = 0; i < items.length; i++) {
-      if (inR(p, UI.nav(i))) return items[i].id;
+      if (hitR(p, UI.nav(i), 8, 4)) return items[i].id;
     }
     return null;
   }
@@ -1030,7 +1051,8 @@
       const y = r.y + (down ? 1 : 0);
       const img = it.icon;
       if (!img) return;
-      const iw = 58, ih = img.complete && img.width ? 58 * img.height / img.width : 58;
+      const iconSize = isTouchDevice ? 64 : 58;
+      const iw = iconSize, ih = img.complete && img.width ? iconSize * img.height / img.width : iconSize;
       const ix = r.x + (r.w - iw) / 2;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
@@ -1247,7 +1269,8 @@
       const y = r.y + (down ? 1 : 0);
       const img = it.icon;
       if (!img) return;
-      const iw = 58, ih = img.complete && img.width ? 58 * img.height / img.width : 58;
+      const iconSize = isTouchDevice ? 64 : 58;
+      const iw = iconSize, ih = img.complete && img.width ? iconSize * img.height / img.width : iconSize;
       const ix = r.x + (r.w - iw) / 2;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
@@ -1388,8 +1411,10 @@
         ctx.strokeRect(b.x + .5, b.y + .5, b.w - 1, b.h - 1);
         ctx.textAlign = 'center';
         ctx.fillStyle = hot ? C.text : C.gold;
-        ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
-        ctx.fillText('+ MỜI', b.x + b.w / 2, b.y + 13);
+        ctx.font = isTouchDevice
+          ? '700 12px "Segoe UI", Tahoma, Arial, sans-serif'
+          : '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.fillText('+ MỜI', b.x + b.w / 2, b.y + (isTouchDevice ? 21 : 13));
       } else if (row.self) {
         ctx.textAlign = 'right';
         ctx.fillStyle = '#7ccf95';
@@ -1408,15 +1433,18 @@
     ctx.strokeStyle = C.gold;
     ctx.strokeRect(joinRoomRect.x + .5, joinRoomRect.y + .5, joinRoomRect.w - 1, joinRoomRect.h - 1);
     ctx.fillStyle = C.text;
-    ctx.font = '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.font = isTouchDevice
+      ? '700 11px "Segoe UI", Tahoma, Arial, sans-serif'
+      : '700 8px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('VÀO PHÒNG', joinRoomRect.x + joinRoomRect.w / 2, joinRoomRect.y + 13);
+    ctx.fillText('VÀO PHÒNG', joinRoomRect.x + joinRoomRect.w / 2, joinRoomRect.y + (isTouchDevice ? 21 : 13));
     ctx.fillStyle = copyHot ? 'rgba(214,180,106,.28)' : 'rgba(116,142,176,.16)';
     ctx.fillRect(copyRoomRect.x, copyRoomRect.y, copyRoomRect.w, copyRoomRect.h);
     ctx.strokeStyle = 'rgba(116,142,176,.65)';
     ctx.strokeRect(copyRoomRect.x + .5, copyRoomRect.y + .5, copyRoomRect.w - 1, copyRoomRect.h - 1);
     ctx.fillStyle = C.muted;
-    ctx.fillText('MÃ: ' + shortRoomCode, copyRoomRect.x + copyRoomRect.w / 2, copyRoomRect.y + 13, copyRoomRect.w - 6);
+    ctx.fillText('MÃ: ' + shortRoomCode, copyRoomRect.x + copyRoomRect.w / 2,
+      copyRoomRect.y + (isTouchDevice ? 21 : 13), copyRoomRect.w - 6);
     ctx.restore();
   }
 
