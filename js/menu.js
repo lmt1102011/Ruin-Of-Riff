@@ -2051,16 +2051,16 @@
     ctx.textAlign = playButton ? 'center' : 'right';
     if (playButton) {
       const centerX = playButton.x + playButton.w / 2;
-      const centerY = playButton.y - 18;
-      ctx.font = 'bold 12px "Segoe UI", Tahoma, Arial, sans-serif';
+      const centerY = playButton.y - 25;
+      ctx.font = 'bold 18px "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.textBaseline = 'middle';
-      const labelWidth = ctx.measureText(APP_VERSION).width + 16;
-      ctx.fillStyle = 'rgba(8,12,20,.82)';
-      ctx.fillRect(centerX - labelWidth / 2, centerY - 10, labelWidth, 20);
-      ctx.strokeStyle = 'rgba(242,234,216,.65)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(centerX - labelWidth / 2, centerY - 10, labelWidth, 20);
-      ctx.fillStyle = '#f2ead8';
+      const labelWidth = ctx.measureText(APP_VERSION).width + 20;
+      ctx.fillStyle = 'rgba(8,12,20,.96)';
+      ctx.fillRect(centerX - labelWidth / 2, centerY - 14, labelWidth, 28);
+      ctx.strokeStyle = '#d4af62';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(centerX - labelWidth / 2, centerY - 14, labelWidth, 28);
+      ctx.fillStyle = '#ffe39a';
       ctx.fillText(APP_VERSION, centerX, centerY);
     } else {
       ctx.textBaseline = 'bottom';
