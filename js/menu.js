@@ -217,7 +217,9 @@
       const viewport = window.visualViewport;
       if (!viewport) return;
       document.documentElement.style.setProperty('--visual-viewport-height', `${viewport.height}px`);
+      document.documentElement.style.setProperty('--visual-viewport-width', `${viewport.width}px`);
       document.documentElement.style.setProperty('--visual-viewport-top', `${viewport.offsetTop}px`);
+      document.documentElement.style.setProperty('--visual-viewport-left', `${viewport.offsetLeft}px`);
     });
   }
   if (window.visualViewport) {
