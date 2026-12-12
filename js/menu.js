@@ -25,6 +25,58 @@
   if (isMobileDevice) document.documentElement.classList.add('mobile-device');
   window.__PWA_STANDALONE__ = isStandalonePwa;
   window.__IS_MOBILE_DEVICE__ = isMobileDevice;
+
+  // --- PWA update: auto-update when safe, never interrupt active gameplay. ---
+  function initPwaAutoUpdate() {
+    if (!('serviceWorker' in navigator)) return;
+    let reloading = false;
+    let waitingWorker = null;
+    const safeToApply = () => {
+      // Safe when in menu/lobby/title flow (no active run) or page hidden.
+      return !!window.MENU_VISIBLE || document.hidden;
+    };
+    const applyWaiting = () => {
+      if (!waitingWorker) return;
+      if (!safeToApply()) return;
+      try { waitingWorker.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloading) return;
+      reloading = true;
+      // Reload to pick up the new version (only triggered when safe).
+      window.location.reload();
+    });
+
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      // If an update is already waiting (e.g. opened after deploy), apply only when safe.
+      if (reg.waiting) { waitingWorker = reg.waiting; applyWaiting(); }
+
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            waitingWorker = reg.waiting || nw;
+            applyWaiting(); // will no-op during active gameplay
+          }
+        });
+      });
+
+      // Check for updates when app becomes visible / comes online / returns to menu.
+      const check = () => { reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) { check(); applyWaiting(); }
+      });
+      window.addEventListener('online', check);
+      window.addEventListener('focus', applyWaiting);
+      window.addEventListener('pageshow', () => { check(); applyWaiting(); });
+      // Periodic check. Also re-try applying when gameplay ends (MENU_VISIBLE becomes true).
+      setInterval(() => { check(); applyWaiting(); }, 60 * 1000);
+      setInterval(() => { if (window.MENU_VISIBLE) applyWaiting(); }, 5000);
+      check();
+    }).catch(() => {});
+  }
+  initPwaAutoUpdate();
   let landscapeLockUnavailable = false;
   const rotatePrompt = document.createElement('div');
   rotatePrompt.id = 'rotate-prompt';

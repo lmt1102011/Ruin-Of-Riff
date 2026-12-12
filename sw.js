@@ -1,5 +1,9 @@
-/* Simple PWA service worker for Swordsman Web */
-const CACHE = 'swordsman-pwa-v2';
+/* Swordsman Web service worker
+ * - Precache core shell.
+ * - Cache-first for same-origin assets.
+ * - New versions auto-activate when the page says it's safe (no mid-game disruption).
+ */
+const CACHE = 'swordsman-pwa-v3';
 const CORE = [
   './',
   './index.html',
@@ -25,8 +29,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.allSettled(CORE.map((url) => cache.add(url)));
-    await self.skipWaiting();
+    // Do NOT skipWaiting here. The page will ask us to activate only when safe.
   })());
+});
+
+self.addEventListener('message', (event) => {
+  const data = event && event.data;
+  if (data && data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -42,8 +53,27 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  const isNavigation = req.mode === 'navigate' ||
+    (req.headers.get('accept') || '').includes('text/html');
+
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+
+    if (isNavigation) {
+      // Network-first for HTML so users get fresh shell when online.
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) cache.put(req, res.clone());
+        return res;
+      } catch (_) {
+        const cached = await cache.match(req, { ignoreSearch: true }) ||
+          await cache.match('./index.html', { ignoreSearch: true });
+        if (cached) return cached;
+        throw _;
+      }
+    }
+
     const cached = await cache.match(req, { ignoreSearch: true });
     if (cached) {
       // Update in background for next time.
