@@ -2047,11 +2047,16 @@
     if (screen === 'title') drawTitle(t);
     else drawLobby(t);
     ctx.save();
-    ctx.textAlign = 'right';
+    const playButton = screen === 'title' ? titlePlayRect() : null;
+    ctx.textAlign = playButton ? 'center' : 'right';
     ctx.textBaseline = 'bottom';
     ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillStyle = 'rgba(242,234,216,.7)';
-    ctx.fillText(APP_VERSION, W - 10, H - 8);
+    ctx.fillText(
+      APP_VERSION,
+      playButton ? playButton.x + playButton.w / 2 : W - 10,
+      playButton ? playButton.y - 6 : H - 8
+    );
     ctx.restore();
   }
 
