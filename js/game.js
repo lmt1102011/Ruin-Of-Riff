@@ -177,14 +177,12 @@
       if (mouseX === null || mouseY === null) return;
       const wx = mouseX / zoom + cam.x, wy = mouseY / zoom + cam.y;
       dx = wx - a.x; dy = wy - (a.y + BOW_PIVOT_Y);
-      if (Math.hypot(dx, dy) < 8) return; // too close: keep current aim
+      if (Math.hypot(dx, dy) < 8) return;
     }
     let ang = Math.atan2(dy, dx);
     if (fromTouch) ang = getMobileAimAssistAngle(ang, a.x, a.y + BOW_PIVOT_Y);
     a.aim = ang;
     a.aimDx = Math.cos(a.aim); a.aimDy = Math.sin(a.aim);
-    // While drawing/shooting, face aim direction (with small dead zone).
-    // While stowing, keep facing locked until idle/walk.
     if (a.state === 'charge' || a.state === 'attack') {
       if (a.aimDx > 0.15) a.facing = 1;
       else if (a.aimDx < -0.15) a.facing = -1;
@@ -1056,7 +1054,7 @@
     // label
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#d6b46a';
-    ctx.font = '700 8px "Silkscreen", monospace';
+    ctx.font = '700 8px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText('MAP', x + 6, y + 4);
@@ -2779,10 +2777,10 @@
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 22px "Silkscreen", monospace';
+    ctx.font = '700 22px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillStyle = '#f2ead8';
     ctx.fillText('RUN OVER', x + w / 2, y + 38);
-    ctx.font = '400 10px "Silkscreen", monospace';
+    ctx.font = '400 10px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillStyle = '#ff8585';
     ctx.fillText('ALL PARTY MEMBERS DOWN', x + w / 2, y + 65);
 
@@ -2801,11 +2799,11 @@
     stats.forEach(([label, value], index) => {
       const rowY = y + 106 + index * 34;
       ctx.textAlign = 'left';
-      ctx.font = '400 10px "Silkscreen", monospace';
+      ctx.font = '400 10px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillStyle = '#b7c1d1';
       ctx.fillText(label, x + 28, rowY);
       ctx.textAlign = 'right';
-      ctx.font = '700 14px "Silkscreen", monospace';
+      ctx.font = '700 14px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillStyle = label === 'GOLD EARNED' ? '#ffd86a' : '#d6b46a';
       ctx.fillText(String(value), x + w - 28, rowY);
     });
@@ -2815,7 +2813,7 @@
     ctx.fillStyle = '#101827';
     ctx.fillRect(button.x + 3, button.y + 3, button.w - 6, button.h - 6);
     ctx.textAlign = 'center';
-    ctx.font = '700 10px "Silkscreen", monospace';
+    ctx.font = '700 10px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
     ctx.fillStyle = '#f2ead8';
     ctx.fillText('RETURN TO LOBBY', button.x + button.w / 2, button.y + button.h / 2);
     ctx.restore();
@@ -2912,7 +2910,7 @@
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.font = '700 18px "Silkscreen", monospace';
+      ctx.font = '700 18px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
       ctx.fillStyle = 'rgba(0,0,0,.35)';
       ctx.fillText('WAVE ' + stageWave, VIEW_W / 2 + 1, 17);
       ctx.fillStyle = '#f2ead8';
@@ -2920,7 +2918,7 @@
 
       // money (top-right, left of minimap)
       ctx.textAlign = 'right';
-      ctx.font = '700 12px "Silkscreen", monospace';
+      ctx.font = '700 12px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
       const goldX = MINIMAP.x - 12;
       ctx.fillStyle = 'rgba(0,0,0,.35)';
       ctx.fillText('GOLD ' + playerMoney, goldX + 1, 17);
@@ -2929,7 +2927,7 @@
       ctx.textAlign = 'center';
 
       if (stagePhase === 'intermission' || stagePhase === 'merchant') {
-        ctx.font = '400 10px "Silkscreen", monospace';
+        ctx.font = '400 10px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillStyle = '#d6b46a';
         ctx.fillText(stagePhase === 'merchant'
           ? 'THƯƠNG NHÂN - TẤT CẢ NGƯỜI CHƠI CẦN SKIP'
@@ -2945,7 +2943,7 @@
         ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '700 9px "Silkscreen", monospace';
+        ctx.font = '700 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillStyle = info.myVoted ? '#fff3c2' : '#f2ead8';
         const label = info.required > 1
           ? (info.myVoted ? `DA SKIP (${info.voted}/${info.required})` : `SKIP (${info.voted}/${info.required})`)
@@ -2958,7 +2956,7 @@
         }
       }
       if (poisonRemaining > 0 && playerHealth > 0) {
-        ctx.font = '400 9px "Silkscreen", monospace';
+        ctx.font = '400 9px "Silkscreen", "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.fillStyle = '#a8e35e';
         ctx.fillText(
           `POISONED -${poisonDamage} HP / 1.5S (${Math.ceil(poisonRemaining)}S)`,
