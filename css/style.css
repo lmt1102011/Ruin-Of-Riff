@@ -13,11 +13,12 @@
   font-weight: 700;
   font-display: swap;
 }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #080610; }
+html, body { width: 100%; height: 100%; min-height: 100dvh; overflow: hidden; background: #080610; }
 body {
   display: flex; align-items: center; justify-content: center;
   font-family: "Segoe UI", Tahoma, Arial, sans-serif;
   touch-action: none; user-select: none;
+  overscroll-behavior: none;
 }
 #game, #menu {
   display: block;
@@ -168,17 +169,31 @@ body {
   outline: 2px solid #fff1bd;
   outline-offset: 3px;
 }
-.touch-device, .touch-device body { width: 100%; height: 100%; height: 100dvh; }
+.touch-device, .touch-device body { width: 100%; height: 100%; min-height: 100svh; min-height: 100dvh; overflow: hidden; background: #080610; }
+.touch-device body { position: fixed; inset: 0; }
 .touch-device #game, .touch-device #menu {
+  position: fixed;
+  inset: 0;
   width: 100vw;
-  height: 100vh;
+  width: 100dvw;
+  height: 100svh;
+  height: 100lvh;
   height: 100dvh;
   max-width: none;
+  max-height: none;
+  transform: none;
+  object-fit: cover;
+  object-position: center center;
   box-shadow: none;
 }
+.touch-device #social-dialog {
+  top: var(--visual-viewport-top, 0px);
+  bottom: auto;
+  height: var(--visual-viewport-height, 100dvh);
+  padding: 12px;
+}
 .touch-device .social-dialog__panel {
-  max-height: 90vh;
-  max-height: 90dvh;
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 24px);
   overflow-y: auto;
 }
 .touch-device .social-dialog__panel h2 { font-size: 19px; }

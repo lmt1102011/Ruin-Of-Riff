@@ -36,6 +36,9 @@
     const el = document.documentElement;
     const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
     if (!fn) {
+      // iOS Safari (especially iPhone) often has no Fullscreen API on normal elements.
+      // Best-effort fallback: scroll to hide bars; orientation lock handled separately.
+      try { window.scrollTo(0, 1); } catch (_) {}
       if (showGateOnFail) fullscreenGate.classList.add('is-visible');
       return Promise.resolve(false);
     }
@@ -43,8 +46,10 @@
       const request = fn.call(el, { navigationUI: 'hide' });
       fullscreenRequest = Promise.resolve(request).then(() => {
         fullscreenGate.classList.remove('is-visible');
+        try { window.scrollTo(0, 1); } catch (_) {}
         return true;
       }).catch(() => {
+        try { window.scrollTo(0, 1); } catch (_) {}
         if (showGateOnFail) fullscreenGate.classList.add('is-visible');
         return false;
       }).finally(() => { fullscreenRequest = null; });
@@ -69,6 +74,12 @@
   async function requestLandscape() {
     const fullscreen = await ensureFullscreen(!isTouchDevice);
     if (fullscreen) await lockLandscape();
+    else {
+      // iPhone Safari fallback: no real fullscreen API, but still try orientation lock + hide bars.
+      await lockLandscape();
+      try { window.scrollTo(0, 1); } catch (_) {}
+      // Keep gate for users who need manual action, but don't block gameplay.
+    }
   }
   fullscreenButton.addEventListener('click', async () => {
     if (await ensureFullscreen(true)) await lockLandscape();
@@ -84,9 +95,14 @@
   });
   // Auto-try on load; browsers usually block this, so fail silently then retry on first gesture.
   ensureFullscreen(false);
+  const nudgeMobileViewport = () => {
+    try { window.scrollTo(0, 1); } catch (_) {}
+    updateSocialViewport();
+  };
   window.addEventListener('pointerdown', e => {
     if (isTouchDevice) {
       if (!rotatePrompt.contains(e.target)) requestLandscape();
+      nudgeMobileViewport();
     } else if (!isFullscreen()) {
       ensureFullscreen(false);
     }
@@ -121,6 +137,25 @@
   const socialSubmit = socialDialog.querySelector('.social-dialog__submit');
   let socialResolve = null;
   let socialMode = 'input';
+  let socialViewportFrame = 0;
+
+  function updateSocialViewport() {
+    if (socialViewportFrame) return;
+    socialViewportFrame = requestAnimationFrame(() => {
+      socialViewportFrame = 0;
+      const viewport = window.visualViewport;
+      if (!viewport) return;
+      document.documentElement.style.setProperty('--visual-viewport-height', `${viewport.height}px`);
+      document.documentElement.style.setProperty('--visual-viewport-top', `${viewport.offsetTop}px`);
+    });
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', updateSocialViewport);
+    window.visualViewport.addEventListener('scroll', updateSocialViewport);
+    updateSocialViewport();
+  }
+  window.addEventListener('orientationchange', () => setTimeout(nudgeMobileViewport, 60));
+  window.addEventListener('resize', () => setTimeout(nudgeMobileViewport, 60));
 
   function closeSocialDialog(value) {
     if (!socialDialog.classList.contains('is-visible') && !socialResolve) return;
@@ -142,7 +177,13 @@
     socialCancel.textContent = 'HỦY';
     socialSubmit.textContent = submit || 'OK';
     socialDialog.classList.add('is-visible');
-    setTimeout(() => { try { socialInput.focus(); socialInput.select(); } catch (_) {} }, 0);
+    setTimeout(() => {
+      socialInput.focus();
+      socialInput.select();
+      if (typeof socialInput.scrollIntoView === 'function') {
+        socialInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }, 0);
     return new Promise(resolve => { socialResolve = resolve; });
   }
 
@@ -155,6 +196,7 @@
     socialCancel.textContent = cancel;
     socialSubmit.textContent = accept;
     socialDialog.classList.add('is-visible');
+    socialSubmit.focus();
     return new Promise(resolve => { socialResolve = resolve; });
   }
 
@@ -168,8 +210,7 @@
   socialInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); socialSubmit.click(); }
   });
-  socialDialog.addEventListener('click', e => { if (e.target === socialDialog) closeSocialDialog(socialMode === 'confirm' ? false : null); });
-
+  socialDialog.addEventListener('keydown', e => e.stopPropagation());
   const bg = new Image(); bg.src = 'assets/menu/00-background.png';
   const lobbyBg = new Image(); lobbyBg.src = 'assets/menu/background-lobby.png';
   const plat = new Image(); plat.src = 'assets/menu/foreground-stone-platform.png';
@@ -212,8 +253,13 @@
   };
   const rect = r => ({ x: r.x * sx, y: r.y * sy, w: r.w * sx, h: r.h * sy });
   const Rm = { plat: rect(Pm.plat), mono: rect(Pm.mono), play: rect(Pm.play) };
+  const titlePlayRect = () => isTouchDevice
+    ? { ...Rm.play, y: canvasViewport().bottom - Rm.play.h - 18 }
+    : Rm.play;
 
   const M = window.SPRITE_MANIFEST, A = window.ARCHER_MANIFEST;
+  const mageStaffIdle = Object.assign(new Image(), { src: 'assets/sprites/mage/staff.png' });
+  const axeIdle = Object.assign(new Image(), { src: 'assets/sprites/axe/axe.png' });
   const charImgs = {};
   function preloadManifest(manifest, prefix) {
     if (!manifest) return;
@@ -242,7 +288,8 @@
     document.fonts.load('700 12px "Silkscreen"').catch(() => {});
   }
 
-  const imgs = [bg, lobbyBg, plat, mono, logoTitle, playImg, ...Object.values(ui), ...modePanels, ...Object.values(charImgs)];
+  const imgs = [bg, lobbyBg, plat, mono, logoTitle, playImg, mageStaffIdle, axeIdle,
+    ...Object.values(ui), ...modePanels, ...Object.values(charImgs)];
   let ready = 0;
   imgs.forEach(img => {
     if (img.complete) { ready++; return; }
@@ -256,6 +303,7 @@
   let screen = 'title';
   let selected = window.SELECTED_HERO || 'swordsman';
   let modeKey = 'stage';
+  window.SELECTED_MODE = 'STAGE CLEARING';
   let modeOpen = false;
   let characterOpen = false;
   let characterDetail = selected;
@@ -270,6 +318,7 @@
   try { playerName = localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
   const inviteQueue = [];
   let invitePromptActive = false;
+  let inviteDialogActive = false;
   let pendingInviteGameStart = null;
 
   const colorOptions = {
@@ -341,13 +390,77 @@
       ],
       manifest: A, prefix: 'a',
     },
+    mage: {
+      name: 'PHÁP SƯ', cls: 'Mage', lv: 10, rank: 'BẬC I', role: 'Tầm xa, sát thương phép',
+      stats: [
+        { header: 'CƠ BẢN' },
+        { label: 'DI CHUYỂN', value: '240' },
+        { label: 'SÁT THƯƠNG CƠ BẢN', value: '2.5' },
+        { label: 'TẦM BẮN', value: '700' },
+        { label: 'TỐC ĐỘ ĐÁNH', value: '2.0s / đòn' },
+        { label: 'TỈ LỆ CHÍ MẠNG', value: '10%' },
+        { header: 'NỘI TẠI' },
+        { desc: [
+          'Bắn cầu năng lượng theo hướng ngắm.',
+          'Không tích lực; sát thương cao,',
+          'nhưng tốc độ đánh chậm.',
+        ] },
+      ],
+      manifest: M, prefix: 's',
+    },
+    axeman: {
+      name: 'CHIẾN BINH RÌU', cls: 'Axeman', lv: 12, rank: 'BẬC I', role: 'Cận chiến, uy lực',
+      stats: [
+        { header: 'CƠ BẢN' },
+        { label: 'DI CHUYỂN', value: '240' },
+        { label: 'SÁT THƯƠNG CƠ BẢN', value: '1' },
+        { label: 'TẦM ĐÁNH', value: 'Cận chiến' },
+        { label: 'TỐC ĐỘ ĐÁNH', value: '0.79s / đòn' },
+        { label: 'TỈ LỆ CHÍ MẠNG', value: '25%' },
+        { header: 'NỘI TẠI' },
+        { desc: [
+          'Tỉ lệ chí mạng 25% (tích lực đầy 35%).',
+          '10% cơ hội rỉ máu; gây 20% sát thương',
+          'mỗi 0,5s trong 3s, không cộng dồn.',
+        ] },
+      ],
+      manifest: M, prefix: 's',
+    },
   };
+
+  function heroLabel(hero) {
+    return hero === 'archer' ? 'CUNG THỦ'
+      : hero === 'mage' ? 'PHÁP SƯ'
+        : hero === 'axeman' ? 'CHIẾN BINH RÌU' : 'KIẾM SĨ';
+  }
+  function heroInitial(hero) {
+    return hero === 'archer' ? 'A'
+      : hero === 'mage' ? 'M'
+        : hero === 'axeman' ? 'R' : 'S';
+  }
 
   if (overlay) window.MENU_VISIBLE = true;
 
+  function canvasViewport() {
+    const rect = canvas.getBoundingClientRect();
+    const scale = Math.max(rect.width / W, rect.height / H);
+    if (!scale) return { rect, scale: 1, offsetX: 0, offsetY: 0, right: W, bottom: H };
+    const visibleWidth = rect.width / scale;
+    const visibleHeight = rect.height / scale;
+    const offsetX = (W - visibleWidth) / 2;
+    const offsetY = (H - visibleHeight) / 2;
+    return {
+      rect, scale, offsetX, offsetY,
+      right: W - offsetX,
+      bottom: H - offsetY,
+    };
+  }
   const pointer = e => {
-    const r = canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+    const view = canvasViewport();
+    return {
+      x: view.offsetX + (e.clientX - view.rect.left) / view.scale,
+      y: view.offsetY + (e.clientY - view.rect.top) / view.scale,
+    };
   };
   const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   const hitR = (p, r, padX = 10, padY = 10) => inR(p, isTouchDevice
@@ -387,11 +500,27 @@
   }
 
   const UI = {
-    nav: i => isTouchDevice
-      ? ({ x: 14, y: 100 + i * 70, w: 64, h: 64 })
-      : ({ x: 18, y: 118 + i * 62, w: 56, h: 56 }),
-    start: { x: 714, y: 450, w: 208, h: 74 },
-    party: { x: W - 226, y: 100, w: 212, h: 292 },
+    nav: i => {
+      if (!isTouchDevice) return { x: 18, y: 118 + i * 62, w: 56, h: 56 };
+      const view = canvasViewport();
+      const top = view.offsetY + 10;
+      const size = Math.max(44, Math.min(64, (view.bottom - top - 10 - 40) / 6));
+      return { x: view.offsetX + 14, y: top + i * (size + 8), w: size, h: size };
+    },
+    get start() {
+      const view = canvasViewport();
+      return {
+        x: isTouchDevice ? view.right - 246 : 714,
+        y: isTouchDevice ? view.bottom - 82 : 450,
+        w: 208, h: 74,
+      };
+    },
+    get party() {
+      return {
+        x: isTouchDevice ? canvasViewport().right - 226 : W - 226,
+        y: 100, w: 212, h: 292,
+      };
+    },
     pickS: { x: W / 2 - 250, y: H / 2 - 40, w: 60, h: 120 },
     pickA: { x: W / 2 + 190, y: H / 2 - 40, w: 60, h: 120 },
   };
@@ -483,8 +612,11 @@
   function launchGame(modeOverride) {
     if (!running) return;
     running = false;
-    const mode = typeof modeOverride === 'string' && modeOverride
-      ? modeOverride : currentMode().name;
+    const requestedMode = typeof modeOverride === 'string' && modeOverride.trim()
+      ? modeOverride.trim().toUpperCase() : currentMode().name;
+    const modeEntry = modes.find(candidate =>
+      candidate.name === requestedMode || candidate.key.toUpperCase() === requestedMode);
+    const mode = modeEntry ? modeEntry.name : 'STAGE CLEARING';
     window.MENU_VISIBLE = false;
     window.SELECTED_HERO = selected;
     window.SELECTED_MODE = mode;
@@ -582,34 +714,40 @@
   }
 
   async function invitePlayerDialog(initial = '') {
-    let name = initial;
-    const ok = await ensureOnline();
-    if (!ok) return;
-    while (true) {
-      if (!name) {
-        name = await askSocialInput({
-          title: 'MỜI NGƯỜI CHƠI',
-        message: 'Người chơi cần đang mở game và dùng đúng tên này. Dữ liệu truyền trực tiếp P2P.',
-        label: 'TÊN NGƯỜI CHƠI',
-        placeholder: 'Nhập tên bạn bè',
-        submit: 'GỬI LỜI MỜI',
-        });
+    if (inviteDialogActive) return;
+    inviteDialogActive = true;
+    try {
+      let name = initial;
+      const ok = await ensureOnline();
+      if (!ok) return;
+      while (true) {
+        if (!name) {
+          name = await askSocialInput({
+            title: 'MỜI NGƯỜI CHƠI',
+            message: 'Người chơi cần đang mở game và dùng đúng tên này. Dữ liệu truyền trực tiếp P2P.',
+            label: 'TÊN NGƯỜI CHƠI',
+            placeholder: 'Nhập tên bạn bè',
+            submit: 'GỬI LỜI MỜI',
+          });
+        }
+        if (!name) return;
+        try {
+          await window.MULTIPLAYER.invitePlayer(name);
+          notif = 'Đã gửi lời mời đến ' + name + '.';
+          return;
+        } catch (error) {
+          name = await askSocialInput({
+            title: 'KHÔNG GỬI ĐƯỢC LỜI MỜI',
+            message: error.message,
+            label: 'TÊN NGƯỜI CHƠI',
+            placeholder: 'Nhập tên bạn bè',
+            initial: name,
+            submit: 'THỬ LẠI',
+          });
+        }
       }
-      if (!name) return;
-      try {
-        await window.MULTIPLAYER.invitePlayer(name);
-        notif = 'Đã gửi lời mời đến ' + name + '.';
-        return;
-      } catch (error) {
-        name = await askSocialInput({
-          title: 'KHÔNG GỬI ĐƯỢC LỜI MỜI',
-          message: error.message,
-          label: 'TÊN NGƯỜI CHƠI',
-          placeholder: 'Nhập tên bạn bè',
-          initial: name,
-          submit: 'THỬ LẠI',
-        });
-      }
+    } finally {
+      inviteDialogActive = false;
     }
   }
 
@@ -767,7 +905,7 @@
   });
 
   function getHover(p) {
-    if (screen === 'title') return hitR(p, Rm.play, 16, 16) ? 'playTitle' : null;
+    if (screen === 'title') return hitR(p, titlePlayRect(), 16, 16) ? 'playTitle' : null;
     if (modeOpen && !canSelectMode()) modeOpen = false;
     if (characterOpen) {
       if (hitR(p, characterCloseRect, 10, 10)) return 'characterClose';
@@ -928,10 +1066,7 @@
   });
   window.addEventListener('pointercancel', () => { press = null; });
   window.addEventListener('keydown', e => {
-    if (socialDialog.classList.contains('is-visible')) {
-      if (e.key === 'Escape') closeSocialDialog(null);
-      return;
-    }
+    if (socialDialog.classList.contains('is-visible')) return;
     if (e.key === 'Escape') {
       if (modeOpen) { modeOpen = false; return; }
       if (characterOpen) { characterOpen = false; return; }
@@ -946,7 +1081,8 @@
       else startGame();
     }
     if (screen === 'lobby' && !modeOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      selected = selected === 'swordsman' ? 'archer' : 'swordsman';
+      const heroes = Object.keys(chars);
+      selected = heroes[(heroes.indexOf(selected) + 1) % heroes.length];
       activeNav = 'character';
     }
   });
@@ -979,6 +1115,7 @@
 
   function drawTitle(t) {
     ctx.clearRect(0, 0, W, H);
+    const view = canvasViewport();
     const tx = -(mx / W - 0.5) * 2, ty = -(my / H - 0.5) * 2;
     ox += (tx - ox) * 0.06; oy += (ty - oy) * 0.06;
     ctx.imageSmoothingEnabled = true;
@@ -991,9 +1128,9 @@
     const rsx = ox * 3 + idleX, rsy = Math.max(0, oy * 2) + idleY;
     if (plat.complete) ctx.drawImage(plat, Rm.plat.x + rsx, Rm.plat.y + rsy, Rm.plat.w, Rm.plat.h);
     if (mono.complete) ctx.drawImage(mono, Rm.mono.x + rsx, Rm.mono.y + 12 + rsy, Rm.mono.w, Rm.mono.h);
-    if (logoTitle.complete) ctx.drawImage(logoTitle, 20, 20, 300, 105);
+    if (logoTitle.complete) ctx.drawImage(logoTitle, view.offsetX + 20, view.offsetY + 20, 300, 105);
 
-    const b = Rm.play;
+    const b = titlePlayRect();
     const hot = hover === 'playTitle', down = press === 'playTitle';
     const sc = down ? 0.99 : hot ? 1.03 : 1;
     const dw = b.w * sc, dh = b.h * sc;
@@ -1006,6 +1143,7 @@
 
   function drawLobby(t) {
     ctx.clearRect(0, 0, W, H);
+    const view = canvasViewport();
     ctx.imageSmoothingEnabled = true;
     const driftX = Math.sin(t * 0.00008) * 18;
     const driftY = Math.cos(t * 0.00006) * 10;
@@ -1021,13 +1159,15 @@
     ctx.fillRect(0, 0, W, H);
 
     ctx.fillStyle = 'rgba(214,180,106,.12)';
-    ctx.fillRect(0, 74, W, 1);
+    ctx.fillRect(0, view.offsetY + 74, W, 1);
 
-    if (ui.logo.complete) ctx.drawImage(ui.logo, 16, 10, 176, 54);
+    const brandX = view.offsetX + (isTouchDevice ? 92 : 16);
+    const brandTextX = view.offsetX + (isTouchDevice ? 100 : 24);
+    if (ui.logo.complete) ctx.drawImage(ui.logo, brandX, view.offsetY + 10, 176, 54);
     ctx.fillStyle = C.dim;
     ctx.font = F.xs;
     ctx.textAlign = 'left';
-    ctx.fillText("ADVENTURERS' GUILD HALL", 24, 68);
+    ctx.fillText("ADVENTURERS' GUILD HALL", brandTextX, view.offsetY + 68);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = C.text;
@@ -1035,12 +1175,12 @@
     let storedName = '';
     try { storedName = localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
     const displayName = (window.MULTIPLAYER && window.MULTIPLAYER.playerName) || playerName || storedName || 'PLAYER';
-    ctx.fillText(displayName.toUpperCase(), W - 24, 28);
+    ctx.fillText(displayName.toUpperCase(), view.right - 24, view.offsetY + 28);
     ctx.fillStyle = C.muted;
     ctx.font = F.xs;
-    ctx.fillText('LV.' + chars[selected].lv + '  |  ' + chars[selected].rank, W - 24, 44);
+    ctx.fillText('LV.' + chars[selected].lv + '  |  ' + chars[selected].rank, view.right - 24, view.offsetY + 44);
     ctx.fillStyle = C.gold;
-    ctx.fillText('GOLD 1240   GEM 86', W - 24, 60);
+    ctx.fillText('GOLD 1240   GEM 86', view.right - 24, view.offsetY + 60);
 
     // Icon-only nav: không vẽ chữ thừa dưới icon; dùng asset có sẵn.
     if (modeOpen && !canSelectMode()) modeOpen = false;
@@ -1051,7 +1191,7 @@
       const y = r.y + (down ? 1 : 0);
       const img = it.icon;
       if (!img) return;
-      const iconSize = isTouchDevice ? 64 : 58;
+      const iconSize = isTouchDevice ? r.w : 58;
       const iw = iconSize, ih = img.complete && img.width ? iconSize * img.height / img.width : iconSize;
       const ix = r.x + (r.w - iw) / 2;
       ctx.save();
@@ -1091,7 +1231,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(242,234,216,.45)';
     ctx.font = F.xs;
-    ctx.fillText('SYS: ' + notif, 24, H - 18);
+    ctx.fillText('SYS: ' + notif, view.offsetX + (isTouchDevice ? 90 : 24), view.bottom - 18);
 
     if (modeOpen) drawModeSelect();
     if (characterOpen) drawCharacterSelect(t);
@@ -1144,7 +1284,7 @@
       if (member.invited) {
         return { name: member.name, sub: 'ĐÃ GỬI LỜI MỜI', empty: false, invited: true };
       }
-      const heroName = member.hero === 'archer' ? 'CUNG TH?' : 'KI?M S?';
+      const heroName = heroLabel(member.hero);
       const selfId = (window.MULTIPLAYER && window.MULTIPLAYER.playerId) || 'local';
       return {
         name: member.name || playerName || 'Player',
@@ -1168,7 +1308,8 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = row.empty ? C.dim : C.gold;
       ctx.font = F.xs;
-      ctx.fillText(row.empty ? '+' : row.invited ? '?' : (row.hero === 'archer' ? 'A' : 'S'), x + 30, ry + 27);
+      ctx.fillText(row.empty ? '+' : row.invited ? '?' :
+        heroInitial(row.hero), x + 30, ry + 27);
       ctx.textAlign = 'left';
       ctx.fillStyle = row.empty ? C.muted : C.text;
       ctx.font = '700 11px "Segoe UI", Tahoma, Arial, sans-serif';
@@ -1224,6 +1365,7 @@
 
   function drawLobby(t) {
     ctx.clearRect(0, 0, W, H);
+    const view = canvasViewport();
     ctx.imageSmoothingEnabled = true;
     const driftX = Math.sin(t * 0.00008) * 18;
     const driftY = Math.cos(t * 0.00006) * 10;
@@ -1239,13 +1381,15 @@
     ctx.fillRect(0, 0, W, H);
 
     ctx.fillStyle = 'rgba(214,180,106,.12)';
-    ctx.fillRect(0, 74, W, 1);
+    ctx.fillRect(0, view.offsetY + 74, W, 1);
 
-    if (ui.logo.complete) ctx.drawImage(ui.logo, 16, 10, 176, 54);
+    const brandX = view.offsetX + (isTouchDevice ? 92 : 16);
+    const brandTextX = view.offsetX + (isTouchDevice ? 100 : 24);
+    if (ui.logo.complete) ctx.drawImage(ui.logo, brandX, view.offsetY + 10, 176, 54);
     ctx.fillStyle = C.dim;
     ctx.font = F.xs;
     ctx.textAlign = 'left';
-    ctx.fillText("ADVENTURERS' GUILD HALL", 24, 68);
+    ctx.fillText("ADVENTURERS' GUILD HALL", brandTextX, view.offsetY + 68);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = C.text;
@@ -1253,12 +1397,12 @@
     let storedName = '';
     try { storedName = localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
     const displayName = (window.MULTIPLAYER && window.MULTIPLAYER.playerName) || playerName || storedName || 'PLAYER';
-    ctx.fillText(displayName.toUpperCase(), W - 24, 28);
+    ctx.fillText(displayName.toUpperCase(), view.right - 24, view.offsetY + 28);
     ctx.fillStyle = C.muted;
     ctx.font = F.xs;
-    ctx.fillText('LV.' + chars[selected].lv + '  |  ' + chars[selected].rank, W - 24, 44);
+    ctx.fillText('LV.' + chars[selected].lv + '  |  ' + chars[selected].rank, view.right - 24, view.offsetY + 44);
     ctx.fillStyle = C.gold;
-    ctx.fillText('GOLD 1240   GEM 86', W - 24, 60);
+    ctx.fillText('GOLD 1240   GEM 86', view.right - 24, view.offsetY + 60);
 
     // Icon-only nav: không vẽ chữ thừa bên dưới vì asset đã có sẵn.
     if (modeOpen && !canSelectMode()) modeOpen = false;
@@ -1269,7 +1413,7 @@
       const y = r.y + (down ? 1 : 0);
       const img = it.icon;
       if (!img) return;
-      const iconSize = isTouchDevice ? 64 : 58;
+      const iconSize = isTouchDevice ? r.w : 58;
       const iw = iconSize, ih = img.complete && img.width ? iconSize * img.height / img.width : iconSize;
       const ix = r.x + (r.w - iw) / 2;
       ctx.save();
@@ -1309,7 +1453,7 @@
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(242,234,216,.45)';
     ctx.font = F.xs;
-    ctx.fillText('SYS: ' + notif, 24, H - 18);
+    ctx.fillText('SYS: ' + notif, view.offsetX + (isTouchDevice ? 90 : 24), view.bottom - 18);
 
     if (modeOpen) drawModeSelect();
     if (characterOpen) drawCharacterSelect(t);
@@ -1348,7 +1492,7 @@
       }
       return {
         name: member.name || playerName || 'Player',
-        sub: member.hero === 'archer' ? 'CUNG THỦ' : 'KIẾM SĨ',
+        sub: heroLabel(member.hero),
         hero: member.hero || selected,
         empty: false,
         self: member.id === selfId || member.self,
@@ -1394,7 +1538,8 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = row.empty ? C.muted : row.invited ? C.muted : C.gold;
       ctx.font = '700 13px "Segoe UI", Tahoma, Arial, sans-serif';
-      ctx.fillText(row.empty ? '+' : row.invited ? '!' : (row.hero === 'archer' ? 'A' : 'S'), x + 30, ry + 27);
+      ctx.fillText(row.empty ? '+' : row.invited ? '!' :
+        heroInitial(row.hero), x + 30, ry + 27);
       ctx.textAlign = 'left';
       ctx.fillStyle = row.empty ? 'rgba(242,234,216,.42)' : C.text;
       ctx.fillText(row.name, x + 50, ry + 18);
@@ -1467,7 +1612,13 @@
     ctx.translate(x, y + bob);
     ctx.imageSmoothingEnabled = false;
     const bw = -anchor.x * scale, bh = -anchor.y * scale;
-    for (const layer of ['weapon', ...layers.filter(layer => layer !== 'weapon')]) {
+    const actorLayers = heroKey === 'mage' || heroKey === 'axeman'
+      ? layers.filter(layer => layer !== 'weapon')
+      : ['weapon', ...layers.filter(layer => layer !== 'weapon')];
+    if (heroKey === 'axeman' && axeIdle.complete && axeIdle.naturalWidth) {
+      ctx.drawImage(axeIdle, bw + 16 * scale, bh + 32 * scale, 40 * scale, 40 * scale);
+    }
+    for (const layer of actorLayers) {
       const dir = layer === 'weapon' ? man.restWeapon : frame;
       const k = c.prefix + ':' + dir + '/' + layer;
       const img = charImgs[k];
@@ -1475,6 +1626,10 @@
         const sprite = window.SPRITE_APPEARANCE.tint(img, layer, palette);
         ctx.drawImage(sprite, crop.x, crop.y, crop.w, crop.h, bw, bh, crop.w * scale, crop.h * scale);
       }
+    }
+    if (heroKey === 'mage' && mageStaffIdle.complete && mageStaffIdle.naturalWidth) {
+      const staffSize = 44 * scale;
+      ctx.drawImage(mageStaffIdle, -19 * scale, -48 * scale, staffSize, staffSize);
     }
     ctx.restore();
 
@@ -1516,7 +1671,8 @@
     const members = (mp && mp.room && mp.room.players ? mp.room.players : []).filter(m => m && m.id !== mp.playerId);
     const slots = [cx - 170, cx + 170, cx - 300, cx + 300];
     members.slice(0, 3).forEach((m, i) => {
-      const hero = m.hero === 'archer' ? 'archer' : 'swordsman';
+      const hero = m.hero === 'archer' || m.hero === 'mage' || m.hero === 'axeman'
+        ? m.hero : 'swordsman';
       drawLobbyActor(hero, m.palette || null, slots[i], cy + 2, 5.3, t, m.name || 'Player', false);
     });
 
@@ -1790,7 +1946,7 @@
     get selectedMode() { return modeKey; },
     get selectedHero() { return selected; },
     get outfitColors() { return { ...outfitColors }; },
-    button: () => ({ ...Rm.play }),
-    hit: (x, y) => inR({ x, y }, Rm.play),
+    button: () => ({ ...titlePlayRect() }),
+    hit: (x, y) => inR({ x, y }, titlePlayRect()),
   };
 })();

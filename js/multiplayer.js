@@ -25,6 +25,9 @@
   let playerName = '';
   let profile = { hero: 'swordsman', palette: {} };
   let room = null;
+  function normalizeHero(hero) {
+    return hero === 'archer' || hero === 'mage' || hero === 'axeman' ? hero : 'swordsman';
+  }
   let guestConnection = null;
   let requestSequence = 0;
   let lastStateSent = 0;
@@ -85,10 +88,18 @@
       ? state.arrows.filter(arrow => arrow && Number.isSafeInteger(arrow.id) &&
           Number.isFinite(arrow.x) && Number.isFinite(arrow.y) && Number.isFinite(arrow.angle))
         .slice(0, 16)
-        .map(arrow => ({ id: arrow.id, x: arrow.x, y: arrow.y, angle: arrow.angle }))
+        .map(arrow => ({
+          id: arrow.id,
+          x: arrow.x,
+          y: arrow.y,
+          angle: arrow.angle,
+          kind: arrow.kind === 'mage' ? 'mage' : 'arrow',
+          age: Number.isFinite(arrow.age) ? Math.max(0, Math.min(10, arrow.age)) : 0,
+        }))
       : [];
     const target = {
       ...state,
+      hero: normalizeHero(state.hero),
       arrows,
       health: Number.isFinite(state.health) ? Math.max(0, Math.min(100, state.health)) : 100,
       maxHealth: 100,
@@ -256,7 +267,7 @@
     const existingMember = room.players.find(existing => existing.id === connection.peer);
     if (existingMember) {
       existingMember.name = name;
-      existingMember.hero = member.hero === 'archer' ? 'archer' : 'swordsman';
+      existingMember.hero = normalizeHero(member.hero);
       existingMember.palette = member.palette && typeof member.palette === 'object'
         ? { ...member.palette } : {};
       hostConnections.set(connection.peer, connection);
@@ -283,7 +294,7 @@
     const player = {
       id: connection.peer,
       name,
-      hero: member.hero === 'archer' ? 'archer' : 'swordsman',
+      hero: normalizeHero(member.hero),
       palette: member.palette && typeof member.palette === 'object' ? { ...member.palette } : {},
       state: null,
     };
@@ -399,7 +410,7 @@
     if (message.type === 'player-profile') {
       const member = room && room.players.find(player => player.id === connection.peer);
       if (!member) return;
-      member.hero = message.hero === 'archer' ? 'archer' : 'swordsman';
+      member.hero = normalizeHero(message.hero);
       member.palette = message.palette && typeof message.palette === 'object' ? { ...message.palette } : {};
       publishHostRoom();
       return;
@@ -438,7 +449,8 @@
       return;
     }
     if (message.type === 'item-drop-spawn') {
-      const drop = message.drop && typeof message.drop === 'object' ? { ...message.drop, ownerId: connection.peer } : null;
+      const drop = message.drop && typeof message.drop === 'object'
+        ? { ...message.drop, ownerId: connection.peer } : null;
       if (!drop || !drop.uid || !drop.type) return;
       const payload = { type: 'item-drop-spawn', drop };
       emit(payload);
@@ -883,7 +895,7 @@
     }
     if (peer && !peer.destroyed && playerName.toLowerCase() === cleanName.toLowerCase()) {
       profile = {
-        hero: hero === 'archer' ? 'archer' : 'swordsman',
+        hero: normalizeHero(hero),
         palette: palette && typeof palette === 'object' ? { ...palette } : {},
       };
       return Promise.resolve({ id: playerId, name: playerName });
@@ -895,7 +907,7 @@
     playerId = null;
     playerName = cleanName;
     profile = {
-      hero: hero === 'archer' ? 'archer' : 'swordsman',
+      hero: normalizeHero(hero),
       palette: palette && typeof palette === 'object' ? { ...palette } : {},
     };
     remotePlayers.clear();
@@ -1023,7 +1035,7 @@
 
   function setProfile(hero, palette) {
     profile = {
-      hero: hero === 'archer' ? 'archer' : 'swordsman',
+      hero: normalizeHero(hero),
       palette: palette && typeof palette === 'object' ? { ...palette } : {},
     };
     if (!room) return;
@@ -1089,9 +1101,9 @@
     if (!room || !drop) return;
     const message = { type: 'item-drop-spawn', drop };
     if (room.ownerId === playerId) {
-      emit({ ...message, drop: { ...drop, ownerId: playerId } });
+      emit({ ...message, drop: { ...drop, ownerId: drop.ownerId || null } });
       for (const connection of hostConnections.values()) {
-        if (connection.open) sendData(connection, { ...message, drop: { ...drop, ownerId: playerId } });
+        if (connection.open) sendData(connection, { ...message, drop: { ...drop, ownerId: drop.ownerId || null } });
       }
     } else if (guestConnection && guestConnection.open) {
       sendData(guestConnection, message);

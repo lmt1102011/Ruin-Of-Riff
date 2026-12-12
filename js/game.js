@@ -5,6 +5,7 @@
 (() => {
   const M = window.SPRITE_MANIFEST;
   const A = window.ARCHER_MANIFEST;
+  const MAGE_BODY_FRAME = M.anims.idle.frames[0];
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d', { alpha: false });
   ctx.imageSmoothingEnabled = false;
@@ -12,8 +13,33 @@
   const VIEW_W = 960, VIEW_H = 540, SCALE = 3;
   const TOUCH_UI = navigator.maxTouchPoints > 0 ||
     !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  function canvasViewport() {
+    const rect = canvas.getBoundingClientRect();
+    const scale = Math.max(rect.width / VIEW_W, rect.height / VIEW_H);
+    if (!scale) return { rect, scale: 1, offsetX: 0, offsetY: 0, right: VIEW_W, bottom: VIEW_H };
+    const visibleWidth = rect.width / scale;
+    const visibleHeight = rect.height / scale;
+    const offsetX = (VIEW_W - visibleWidth) / 2;
+    const offsetY = (VIEW_H - visibleHeight) / 2;
+    return {
+      rect, scale, offsetX, offsetY,
+      right: VIEW_W - offsetX,
+      bottom: VIEW_H - offsetY,
+    };
+  }
+  function pointerCanvasPoint(event) {
+    const view = canvasViewport();
+    return {
+      x: view.offsetX + (event.clientX - view.rect.left) / view.scale,
+      y: view.offsetY + (event.clientY - view.rect.top) / view.scale,
+    };
+  }
   const ZOOM_BASE = 0.8, ZOOM_MIN = 0.62; // zoom động, mức vừa phải khi cung đã căng
-  const SETTINGS_BUTTON = { x: 18, y: 18, size: TOUCH_UI ? 56 : 44 };
+  const SETTINGS_BUTTON = {
+    get x() { return TOUCH_UI ? canvasViewport().offsetX + 18 : 18; },
+    get y() { return TOUCH_UI ? canvasViewport().offsetY + 18 : 18; },
+    size: TOUCH_UI ? 56 : 44,
+  };
   const SETTINGS_PANEL = { x: 316, y: 154, w: 328, h: 232 };
   const SETTINGS_CLOSE = TOUCH_UI
     ? { x: 600, y: 160, w: 34, h: 34 }
@@ -25,14 +51,18 @@
   const STAGE_SUMMARY_PANEL = { x: 300, y: 118, w: 360, h: 320 };
   let zoom = ZOOM_BASE, seeW = VIEW_W / zoom, seeH = VIEW_H / zoom;
   const WORLD_W = 1920, WORLD_H = 1440;
-  const MINIMAP = { w: 170, h: 128, margin: 14, x: 0, y: 14, scaleX: 0, scaleY: 0 };
-  MINIMAP.x = VIEW_W - MINIMAP.w - MINIMAP.margin;
+  const MINIMAP = {
+    w: 170, h: 128, margin: 14,
+    get x() { return canvasViewport().right - this.w - this.margin; },
+    get y() { return TOUCH_UI ? canvasViewport().offsetY + this.margin : this.margin; },
+    scaleX: 0, scaleY: 0,
+  };
   MINIMAP.scaleX = MINIMAP.w / WORLD_W;
   MINIMAP.scaleY = MINIMAP.h / WORLD_H;
   const inventoryButtonSize = TOUCH_UI ? 50 : 36;
   const INVENTORY_BUTTON = {
-    x: MINIMAP.x + MINIMAP.w - inventoryButtonSize,
-    y: MINIMAP.y + MINIMAP.h + 8,
+    get x() { return MINIMAP.x + MINIMAP.w - inventoryButtonSize; },
+    get y() { return MINIMAP.y + MINIMAP.h + 8; },
     w: inventoryButtonSize,
     h: inventoryButtonSize,
   };
@@ -43,8 +73,38 @@
   if (M && M.anims && M.anims.idle) M.anims.idle.fps = 2.5;
   if (A && A.anims && A.anims.idle) A.anims.idle.fps = 2.5;
   const LAYER_ORDER = ['weapon', 'body', 'coat', 'belt', 'head'];
+  const AXEMAN_BODY_ORDER = ['body', 'coat', 'belt', 'head'];
   const ATTACK_DUR = M.anims.attack.frames.length / M.anims.attack.fps;
   const ATTACK_CD = .35; // nghỉ sau khi chém xong mới chém tiếp (0.25–0.5s)
+  const MAGE_BASE_DAMAGE = 2.5;
+  const AXEMAN_BASE_CRITICAL_CHANCE = 0.25;
+  const AXEMAN_BLEED_CHANCE = 0.1;
+  const AXEMAN_BLEED_DURATION = 3;
+  const AXEMAN_BLEED_INTERVAL = 0.5;
+  const AXEMAN_BLEED_DAMAGE_RATIO = 0.2;
+  const MAGE_SPLASH_RADIUS = 88;
+  const MAGE_SPLASH_DAMAGE_RATIO = 0.4;
+  const MAGE_STAFF_ATTACK_DURATIONS = [130, 120, 140, 80, 110, 140]; // updated from new staff attack gif
+  const MAGE_ORB_DURATIONS = [90, 90, 90, 90];
+  const MAGE_EXPLOSION_DURATIONS = [80, 80, 90, 90, 100, 100];
+  const AXE_ATTACK_DURATIONS = [150, 120, 70, 110, 110, 140];
+  const AXE_ATTACK_ANIMATION_DUR =
+    AXE_ATTACK_DURATIONS.reduce((sum, duration) => sum + duration, 0) / 1000;
+  const MAGE_STAFF_ATTACK_ANIMATION_DUR =
+    MAGE_STAFF_ATTACK_DURATIONS.reduce((sum, duration) => sum + duration, 0) / 1000;
+  const MAGE_STAFF_SHOT_FRAME = MAGE_STAFF_ATTACK_DURATIONS.length - 2;
+  const MAGE_STAFF_SHOT_AT =
+    MAGE_STAFF_ATTACK_DURATIONS.slice(0, MAGE_STAFF_SHOT_FRAME)
+      .reduce((sum, duration) => sum + duration, 0) / 1000;
+  const MAGE_STAFF_ATTACK_SPEED = 2;
+  const MAGE_ATTACK_CD = 1.5;
+  const MAGE_PROJECTILE_LAUNCH_HOLD = 0.12;
+  const MAGE_EXPLOSION_DURATION = MAGE_EXPLOSION_DURATIONS.reduce((sum, duration) => sum + duration, 0) / 1000;
+  const MAGE_PROJECTILE_SPEED = 620, MAGE_PROJECTILE_RANGE = 700;
+  const MAGE_STAFF_SIZE = 44, MAGE_STAFF_X = 25, MAGE_STAFF_Y = 26;
+  const MAGE_STAFF_CRYSTAL_X = 47.9, MAGE_STAFF_CRYSTAL_Y = 21.2; // tuned to new staff_attack shot-frame crystal
+  const AXE_SIZE = 40, AXE_ATTACK_SIZE = 58, AXE_BACK_X = 16, AXE_BACK_Y = 32;
+  const AXE_ATTACK_FORWARD_X = 8, AXE_ATTACK_OFFSET_Y = 5;
   const CHARGE_MAX = 1.75;                       // giữ chuột tối đa 1.75s -> damage x2
   const CHARGE_FRAME = M.anims.attack.frames[1]; // player + kiếm đứng ở frame TRƯỚC frame chém (frame 1) lúc sạc
   const ATTACK_START_FRAME = 1;                  // đòn chém luôn chạy từ frame 1, không lùi về frame 0
@@ -54,6 +114,7 @@
   const PLAYER_R = 17;
   const PLAYER_H = 52; // hitbox kéo xuống gần chân để quái có thể đánh trúng
   const HIT_MASKS = Object.create(null); // mỗi frame attack: các điểm pixel của kiếm (offset tính từ chân player)
+  const AXE_ATTACK_MASKS = [];
   // Hợp bbox alpha của 6 frame effect (64x64): vệt đi từ dưới-trái (frame 0) lên trên-phải (frame 5).
   const FX_UNION = { x0: 5, x1: 54, y0: 0, y1: 62 };
   const SLASH_LIFE = .3;   // chạy đủ 6 frame effect + mờ dần trên quái (nhanh hơn)
@@ -169,23 +230,23 @@
     return touchControlsUsed || TOUCH_UI;
   }
   function touchStickLayout() {
-    const bounds = canvas.getBoundingClientRect();
-    const unit = bounds.width > 0 ? canvas.width / bounds.width : 1;
+    const view = canvasViewport();
+    const unit = view.scale > 0 ? 1 / view.scale : 1;
     const radius = 68 * unit;
     const margin = 22 * unit;
     const labelGap = 16 * unit;
-    const centerY = canvas.height - margin - radius - labelGap;
+    const centerY = view.bottom - margin - radius - labelGap;
     return {
       unit, radius, hitRadius: radius + 30 * unit,
-      move: { x: margin + radius, y: centerY },
-      aim: { x: canvas.width - margin - radius, y: centerY },
+      move: { x: view.offsetX + margin + radius, y: centerY },
+      aim: { x: view.right - margin - radius, y: centerY },
     };
   }
   function touchDashLayout() {
     const layout = touchStickLayout();
     return {
-      x: layout.aim.x,
-      y: layout.aim.y - layout.radius * 2.15,
+      x: layout.aim.x - layout.radius * 2.35,
+      y: layout.aim.y - layout.radius * 1.1,
       radius: 40 * layout.unit,
       hitRadius: 54 * layout.unit,
       unit: layout.unit,
@@ -213,6 +274,7 @@
     to.state = 'idle'; to.t = 0; to.attackCd = 0; to.dashCd = 0; to.vx = to.vy = 0;
     to.chargeT = 0; to.chargeRatio = 0; to.pendingRelease = false; to.hitDamage = 1;
     if (to === a) { a.shotRatio = 0; a.zoomRatio = 0; a.shotFired = false; }
+    if (to === p) p.mageShotFired = false;
     cam.x = to.x - seeW / 2; cam.y = to.y + BODY_CY - seeH / 2;
   }
 
@@ -266,8 +328,7 @@
   }
 
   function setVolumeFromPointer(event) {
-    const bounds = canvas.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) * canvas.width / bounds.width;
+    const x = pointerCanvasPoint(event).x;
     const volume = clamp((x - VOLUME_SLIDER.x) / VOLUME_SLIDER.w, 0, 1);
     if (window.GAME_AUDIO) window.GAME_AUDIO.setVolume(volume);
   }
@@ -332,11 +393,19 @@
       e.preventDefault();
       return;
     }
+    if (stageClearing && playerHealth <= 0 &&
+        (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+      cycleSpectator(e.code === 'BracketRight' ? 1 : -1);
+      e.preventDefault();
+      return;
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     keys[e.code] = true;
     if (e.code === 'Digit1') switchChar('swordsman');
     if (e.code === 'Digit2' || e.code === 'Tab') switchChar('archer');
+    if (e.code === 'Digit3') switchChar('mage');
+    if (e.code === 'Digit4') switchChar('axeman');
     if (ATTACK_KEYS.includes(e.code) && hero().attackCd <= 0) queue.attack++;
     if (DASH_KEYS.includes(e.code)) queue.dash++;
   });
@@ -358,11 +427,7 @@
       if (!settingsOpen && !inventoryOpen && !stageSummary && e.button === 2) queue.dash++;
       return;
     }
-    const bounds = canvas.getBoundingClientRect();
-    const point = {
-      x: (e.clientX - bounds.left) * canvas.width / bounds.width,
-      y: (e.clientY - bounds.top) * canvas.height / bounds.height,
-    };
+    const point = pointerCanvasPoint(e);
     invPointer.x = point.x; invPointer.y = point.y; invPointer.touch = false; invPointer.overCanvas = true;
     const inside = (rect) => point.x >= rect.x && point.x <= rect.x + rect.w &&
       point.y >= rect.y && point.y <= rect.y + rect.h;
@@ -371,8 +436,20 @@
       if (inside(b)) confirmStageSummary();
       return;
     }
-    if (started && stageClearing && stagePhase === 'intermission' && !inventoryOpen && !settingsOpen && inside(getSkipWaveButton())) {
+    if (stageClearing && playerHealth <= 0) {
+      const spectatorButton = getSpectatorButtons().find(button => inside(button));
+      if (spectatorButton) cycleSpectator(spectatorButton.direction);
+      return;
+    }
+    if (started && stageClearing &&
+        (stagePhase === 'intermission' || stagePhase === 'merchant') &&
+        !inventoryOpen && !settingsOpen && inside(getSkipWaveButton())) {
       toggleWaveSkipVote();
+      return;
+    }
+    if (merchantPopupIndex >= 0 && !inventoryOpen && !settingsOpen &&
+        inside(getMerchantBuyButton())) {
+      buyMerchantItem();
       return;
     }
     if (inventoryOpen) {
@@ -409,6 +486,13 @@
     }
     mouseHeld = true;
     pressTarget = hero();
+    if (active === 'mage') {
+      if (pressTarget.state === 'idle' || pressTarget.state === 'walk') {
+        if (pressTarget.attackCd <= 0) setStateFor(pressTarget, 'attack');
+        else pressTarget.pendingRelease = true;
+      }
+      return;
+    }
     // Chưa quyết định ngay: click nhanh -> chém/bắn, giữ quá HOLD_THRESHOLD -> tích lực.
     if (pressTarget.state === 'idle' || pressTarget.state === 'walk' ||
         (pressTarget === a && pressTarget.state === 'stow')) {
@@ -419,9 +503,8 @@
   });
   canvas.addEventListener('mousemove', e => {
     if (volumeSliderDragging) setVolumeFromPointer(e);
-    const bounds = canvas.getBoundingClientRect();
-    const x = (e.clientX - bounds.left) * canvas.width / bounds.width;
-    const y = (e.clientY - bounds.top) * canvas.height / bounds.height;
+    const point = pointerCanvasPoint(e);
+    const x = point.x, y = point.y;
     const onSettings = x >= SETTINGS_BUTTON.x && x <= SETTINGS_BUTTON.x + SETTINGS_BUTTON.size &&
       y >= SETTINGS_BUTTON.y && y <= SETTINGS_BUTTON.y + SETTINGS_BUTTON.size;
     const onInventory = x >= INVENTORY_BUTTON.x && x <= INVENTORY_BUTTON.x + INVENTORY_BUTTON.w &&
@@ -470,21 +553,14 @@
   });
   // Chuột ngắm 360°: đổi tọa độ CSS sang tọa độ canvas thật (canvas bị scale bởi CSS).
   function trackMouse(e) {
-    const r = canvas.getBoundingClientRect();
-    mouseX = (e.clientX - r.left) * canvas.width / r.width;
-    mouseY = (e.clientY - r.top) * canvas.height / r.height;
+    const point = pointerCanvasPoint(e);
+    mouseX = point.x;
+    mouseY = point.y;
   }
   canvas.addEventListener('mousemove', trackMouse);
   canvas.addEventListener('mouseenter', trackMouse);
   canvas.addEventListener('mousedown', trackMouse);
   document.addEventListener('contextmenu', e => e.preventDefault());
-  function pointerCanvasPoint(event) {
-    const bounds = canvas.getBoundingClientRect();
-    return {
-      x: (event.clientX - bounds.left) * canvas.width / bounds.width,
-      y: (event.clientY - bounds.top) * canvas.height / bounds.height,
-    };
-  }
   function pointInRect(point, rect, padding = 0) {
     return point.x >= rect.x - padding && point.x <= rect.x + rect.w + padding &&
       point.y >= rect.y - padding && point.y <= rect.y + rect.h + padding;
@@ -564,7 +640,20 @@
       event.preventDefault();
       return;
     }
-    if (stageClearing && stagePhase === 'intermission' && !inventoryOpen && !settingsOpen &&
+    if (stageClearing && playerHealth <= 0) {
+      const spectatorButton = getSpectatorButtons().find(button => pointInRect(point, button, 12));
+      if (spectatorButton) cycleSpectator(spectatorButton.direction);
+      event.preventDefault();
+      return;
+    }
+    if (merchantPopupIndex >= 0 && !inventoryOpen && !settingsOpen &&
+        pointInRect(point, getMerchantBuyButton(), 12)) {
+      buyMerchantItem();
+      event.preventDefault();
+      return;
+    }
+    if (stageClearing && (stagePhase === 'intermission' || stagePhase === 'merchant') &&
+        !inventoryOpen && !settingsOpen &&
         pointInRect(point, getSkipWaveButton(), 12)) {
       toggleWaveSkipVote();
       event.preventDefault();
@@ -755,6 +844,45 @@
     total++;
     return img;
   });
+  const MAGE_STAFF_IMG = new Image();
+  MAGE_STAFF_IMG.onload = () => loaded++;
+  MAGE_STAFF_IMG.onerror = () => { failed = true; loaded++; };
+  MAGE_STAFF_IMG.src = 'assets/sprites/mage/staff.png';
+  total++;
+  const AXE_IDLE_IMG = new Image();
+  AXE_IDLE_IMG.onload = () => loaded++;
+  AXE_IDLE_IMG.onerror = () => { failed = true; loaded++; };
+  AXE_IDLE_IMG.src = 'assets/sprites/axe/axe.png';
+  total++;
+  function loadAnimationFrames(directory, count) {
+    return Array.from({ length: count }, (_, index) => {
+      const img = new Image();
+      img.onload = () => loaded++;
+      img.onerror = () => { failed = true; loaded++; };
+      img.src = `${directory}/${index}.png`;
+      total++;
+      return img;
+    });
+  }
+  const MAGE_STAFF_ATTACK_FRAMES = loadAnimationFrames(
+    'assets/sprites/mage/staff_attack', MAGE_STAFF_ATTACK_DURATIONS.length);
+  const MAGE_ORB_FRAMES = loadAnimationFrames(
+    'assets/sprites/mage/energy_orb', MAGE_ORB_DURATIONS.length);
+  const MAGE_ORB_EXPLOSION_FRAMES = loadAnimationFrames(
+    'assets/sprites/mage/energy_orb_explosion', MAGE_EXPLOSION_DURATIONS.length);
+  const AXE_ATTACK_FRAMES = loadAnimationFrames(
+    'assets/sprites/axe/attack', AXE_ATTACK_DURATIONS.length);
+  function getTimedAnimationFrame(frames, durations, elapsed, loop = true) {
+    if (!frames.length) return null;
+    const cycleMs = durations.reduce((sum, duration) => sum + duration, 0);
+    let timeMs = Math.max(0, Number.isFinite(elapsed) ? elapsed : 0) * 1000;
+    timeMs = loop ? timeMs % cycleMs : Math.min(timeMs, cycleMs - 1);
+    for (let i = 0; i < durations.length; i++) {
+      if (timeMs < durations[i]) return frames[i];
+      timeMs -= durations[i];
+    }
+    return frames[frames.length - 1];
+  }
   const MONSTER_IMG = Object.create(null);
   function loadMonsterSprites() {
     for (const sprite of Object.values(MONSTER_SPRITES)) {
@@ -801,6 +929,17 @@
   COIN_IMG.src = 'assets/ui/coin.png';
   total++;
 
+  const MERCHANT_IMG = new Image();
+  MERCHANT_IMG.onload = () => loaded++;
+  MERCHANT_IMG.onerror = () => { failed = true; loaded++; };
+  MERCHANT_IMG.src = 'assets/merchant/merchant.gif';
+  total++;
+  const PEDESTAL_IMG = new Image();
+  PEDESTAL_IMG.onload = () => loaded++;
+  PEDESTAL_IMG.onerror = () => { failed = true; loaded++; };
+  PEDESTAL_IMG.src = 'assets/merchant/pedestal.png';
+  total++;
+
   // Coin drop effect (sprite sheet + json). Used as visual burst around chest.
   const COIN_DROP_JSON = { frames: [], meta: { frameSize: [160,88], pivot: [80,78] } };
   const COIN_DROP_IMG = new Image();
@@ -810,6 +949,16 @@
   COIN_DROP_IMG.onerror = () => { loaded++; /* optional asset, don't block boot */ };
   COIN_DROP_IMG.src = 'assets/ui/coin-drop.png';
   total++;
+  const readyFrameCache = new WeakMap();
+  function getReadyFrames(frames) {
+    if (!Array.isArray(frames)) return [];
+    const cached = readyFrameCache.get(frames);
+    if (cached && cached.complete) return cached.ready;
+    const ready = frames.filter(img => img && img.complete && img.naturalWidth);
+    const complete = frames.every(img => img && img.complete);
+    if (complete) readyFrameCache.set(frames, { complete: true, ready });
+    return ready;
+  }
   fetch('assets/ui/coin-drop.json').then(r => r.ok ? r.json() : null).then(data => {
     if (!data || !Array.isArray(data.frames)) return;
     COIN_DROP_JSON.frames = data.frames.map(f => f.frame).filter(Boolean);
@@ -835,9 +984,14 @@
     if (!enemy) return;
     const w = Math.max(68, (enemy.r || 20) * 4.8);
     const h = Math.max(180, (enemy.h || 40) * 4.6);
+    addSpawnBeamAt(enemy.x, enemy.y, w, h);
+  }
+
+  function addSpawnBeamAt(x, y, w, h) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     spawnBeams.push({
-      x: enemy.x,
-      y: enemy.y,
+      x,
+      y,
       t: 0,
       dur: 0.55,
       w,
@@ -858,7 +1012,7 @@
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     for (const b of spawnBeams) {
-      const frames = SKY_BEAM_FRAMES.filter(img => img && img.complete && img.naturalWidth);
+      const frames = getReadyFrames(SKY_BEAM_FRAMES);
       if (!frames.length) continue;
       const idx = Math.min(frames.length - 1, Math.floor((b.t / b.dur) * frames.length));
       const img = frames[idx];
@@ -910,6 +1064,7 @@
     aimAngle: null, attackAngle: 0, attackUsesAim: false,
     state: 'idle', t: 0, dashCd: 0, attackCd: 0, vx: 0, vy: 0,
     chargeT: 0, chargeRatio: 0, hitDamage: 1, pendingRelease: false, attackHits: new Set(),
+    mageShotFired: false,
   };
   // Cung thủ — cùng shape với kiếm sĩ để dùng chung va chạm/camera.
   const a = {
@@ -924,7 +1079,7 @@
   const GHOST_LIFE = 0.22, GHOST_MAX = 4, GHOST_EVERY = 2;
   const DASH_FRAME = M.anims.dash.frames[0];
   const ARCHER_DASH_FRAME = A.anims.dash.frames[0];
-  const ghosts = [], particles = [], rings = [], slashHits = [], arrows = [], stuckArrows = [], enemyArrows = [], enemyStuckArrows = [], enemies = [], deathFx = [], damageNumbers = [];
+  const ghosts = [], particles = [], rings = [], slashHits = [], arrows = [], stuckArrows = [], enemyArrows = [], enemyStuckArrows = [], enemies = [], deathFx = [], damageNumbers = [], lightningBolts = [], mageImpactFx = [];
   const remotePlayerHealth = new Map();
   let arrowSequence = 0;
   let ghostTick = 0, shake = 0, freeze = 0, respawnT = 3, slashHitFxFrames = 0, lastShot = null, tickCount = 0;
@@ -939,125 +1094,190 @@
   let playerMoney = 0, stageMoneyEarned = 0;
   let playerShield = 0, shieldLifetime = 0, shieldCooldown = 12;
   let revivalCooldown = 0, revivalHealRemaining = 0, lightningHitCount = 0;
-  let waveChest = null; // {x,y,vy,spawnT,openT,opened,burstDone,groundY}
+  let waveChests = [];
   const chestCoins = []; // {x,y,vx,vy,groundY,landed,age,life,value,trail:[]}
+  const chestBurstSeen = new Set();
+  let merchantStock = [];
+  let merchantPosition = null;
+  const merchantPurchased = new Set();
+  let merchantPopupIndex = -1;
+  let merchantPopupDismissed = false;
+  let spectatorTargetId = null;
   let lastKillPos = null;
   const intermissionSkipVotes = new Set();
-  const INTERMISSION_WAIT = 20;
+  const INTERMISSION_WAIT = 30;
   const SKIP_WAVE_BUTTON = { x: VIEW_W / 2 - 86, y: 62, w: 172, h: 30 };
 
   // Coin is a simple PNG asset (see assets/ui/coin.png).
 
-  function spawnWaveChest(x, y) {
-    const groundY = clamp(y, BOUND.y0 + 24, BOUND.y1 - 10);
-    waveChest = {
-      x: clamp(x, BOUND.x0 + 30, BOUND.x1 - 30),
-      y: groundY - 40, // pop up from dead enemy spot
-      vx: 0,
-      vy: -360,
-      groundY,
-      spawnT: 0,
-      openT: 0,
-      opened: false,
-      burstDone: false,
-      landed: false,
-      w: 38,
-      h: 30,
-    };
+  function localPlayerId() {
+    const multiplayer = window.MULTIPLAYER;
+    return multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
   }
 
-  function burstChestCoins(chest) {
-    const count = 9 + Math.min(6, stageWave); // a handful
-    const totalValue = 18 + stageWave * 10;
-    let remaining = totalValue;
-    for (let i = 0; i < count; i++) {
-      const value = i === count - 1 ? remaining : Math.max(1, Math.round(totalValue / count));
-      remaining -= value;
-      const spread = (i - (count - 1) / 2) / Math.max(1, (count - 1) / 2);
-      chestCoins.push({
-        x: chest.x + rnd(-10, 10),
-        y: chest.groundY - 46, // spawn above chest
-        vx: spread * rnd(80, 170) + rnd(-18, 18),
-        vy: -rnd(280, 440),
-        groundY: chest.groundY + rnd(-4, 10),
-        age: 0,
-        life: 999,
-        value,
-        trail: [],
-        magnet: false,
-        collected: false,
-        settled: false,
-        magnetT: 0,
-      });
+  function getPlayerDisplayName(playerId, fallback = '') {
+    const multiplayer = window.MULTIPLAYER;
+    const cleanName = value => typeof value === 'string' ? value.trim() : '';
+    let name = '';
+    if (playerId === localPlayerId()) {
+      name = cleanName(multiplayer && multiplayer.playerName);
+      if (!name) {
+        try {
+          name = cleanName(localStorage.getItem('swordsman.player-name') ||
+            localStorage.getItem('sw_player_name'));
+        } catch (_) {}
+      }
     }
-    // item drop chance (5% wave 1, scales up) - host/solo decides to avoid dupes
+    if (!name && multiplayer && multiplayer.room && Array.isArray(multiplayer.room.players)) {
+      const member = multiplayer.room.players.find(player => player.id === playerId);
+      name = cleanName(member && member.name);
+    }
+    if (!name && multiplayer && Array.isArray(multiplayer.remotePlayers)) {
+      const remote = multiplayer.remotePlayers.find(player => player.id === playerId);
+      name = cleanName(remote && remote.name);
+    }
+    return name || cleanName(fallback) || 'PLAYER';
+  }
+
+  function spawnWaveChests() {
+    const multiplayer = window.MULTIPLAYER;
+    const room = multiplayer && multiplayer.room;
+    const members = room && Array.isArray(room.players) ? room.players : [];
+    const targets = getPlayerTargets();
+    const roster = members.length ? members : [{
+      id: localPlayerId(),
+      name: getPlayerDisplayName(localPlayerId()),
+    }];
+    const multiplayerReward = roster.length > 1;
+    waveChests = roster.map((member, index) => {
+      const ownerId = member.id || `player-${index + 1}`;
+      const target = targets.find(player => player.id === ownerId);
+      const baseX = target ? target.x : hero().x;
+      const baseY = target ? target.y : hero().y;
+      const offset = (index - (roster.length - 1) / 2) * 42;
+      const groundY = clamp(baseY, BOUND.y0 + 24, BOUND.y1 - 10);
+      return {
+        id: `${stageWave}:${ownerId}`,
+        ownerId,
+        ownerName: getPlayerDisplayName(ownerId, member.name),
+        itemType: multiplayerReward ? rollChestItemType() : rollChestLootForWave(stageWave),
+        coinValue: 18 + stageWave * 10,
+        coinCount: 9 + Math.min(6, stageWave),
+        x: clamp(baseX + offset, BOUND.x0 + 30, BOUND.x1 - 30),
+        y: groundY - 40,
+        vx: 0,
+        vy: -360,
+        groundY,
+        spawnT: 0,
+        openT: 0,
+        opened: false,
+        burstDone: false,
+        landed: false,
+        w: 38,
+        h: 30,
+      };
+    });
+  }
+
+  function burstChestCoins(chest, syncItem = true) {
+    const count = chest.coinCount || (9 + Math.min(6, stageWave));
+    const totalValue = chest.coinValue || (18 + stageWave * 10);
+    let remaining = totalValue;
     const mp = window.MULTIPLAYER;
     const room = mp && mp.room;
     const ownsWorld = !room || room.ownerId === mp.playerId;
-    if (ownsWorld) {
-      const dropType = rollChestLootForWave(stageWave);
-      if (dropType) {
-        spawnDroppedItem(makeItem(dropType), chest.x, chest.groundY - 10, { sync: true });
+    if (chest.ownerId === localPlayerId()) {
+      for (let i = 0; i < count; i++) {
+        const value = i === count - 1 ? remaining : Math.max(1, Math.round(totalValue / count));
+        remaining -= value;
+        const spread = (i - (count - 1) / 2) / Math.max(1, (count - 1) / 2);
+        chestCoins.push({
+          x: chest.x + rnd(-10, 10),
+          y: chest.groundY - 46,
+          vx: spread * rnd(80, 170) + rnd(-18, 18),
+          vy: -rnd(280, 440),
+          groundY: chest.groundY + rnd(-4, 10),
+          age: 0,
+          life: 999,
+          value,
+          trail: [],
+          magnet: false,
+          collected: false,
+          settled: false,
+          magnetT: 0,
+        });
       }
     }
-    // visual burst (coin-drop.json frames if sheet image is present)
+    if (syncItem && ownsWorld && chest.itemType) {
+      const item = makeItem(chest.itemType);
+      if (item) spawnDroppedItem(item, chest.x, chest.groundY - 10, {
+        sync: true,
+        ownerId: chest.ownerId,
+        pickupDelay: 2.2,
+        vx: rnd(-180, 180),
+        vy: -420 - rnd(0, 80),
+      });
+    }
     coinDropFx.push({ x: chest.x, y: chest.groundY - 10, t: 0, dur: 0.9, scale: 1 });
+    if (window.GAME_AUDIO) window.GAME_AUDIO.play('chest');
   }
 
   function updateChestAndCoins(dt) {
     const player = hero();
-    if (waveChest) {
-      const c = waveChest;
-      c.spawnT += dt;
-      if (!c.landed) {
-        c.vy += 980 * dt;
-        c.y += c.vy * dt;
-        c.x += c.vx * dt;
-        c.vx *= Math.pow(0.05, dt);
-        if (c.y >= c.groundY) {
+    const mp = window.MULTIPLAYER;
+    const room = mp && mp.room;
+    const ownsWorld = !room || room.ownerId === mp.playerId;
+    if (ownsWorld) {
+      for (const c of waveChests) {
+        c.spawnT += dt;
+        if (!c.landed) {
+          c.vy += 980 * dt;
+          c.y += c.vy * dt;
+          c.x += c.vx * dt;
+          c.vx *= Math.pow(0.05, dt);
+          if (c.y >= c.groundY) {
+            c.y = c.groundY;
+            if (Math.abs(c.vy) > 80) { c.vy = -Math.abs(c.vy) * 0.28; }
+            else { c.vy = 0; c.landed = true; c.openT = 0; }
+          }
+        } else {
+          c.openT += dt;
           c.y = c.groundY;
-          if (Math.abs(c.vy) > 80) { c.vy = -Math.abs(c.vy) * 0.28; }
-          else { c.vy = 0; c.landed = true; c.openT = 0; }
-        }
-      } else {
-        c.openT += dt;
-        c.y = c.groundY;
-        c.x += c.vx * dt;
-        c.vx *= Math.pow(0.001, dt); // heavy/slow slide
-        if (Math.abs(c.vx) < 2) c.vx = 0;
-        // open once after a tiny settle
-        if (!c.opened && c.openT >= 0.12) c.opened = true;
-        if (c.opened && !c.burstDone) {
-          // burst when it reaches open frame (frame 2/3 timing)
-          if (c.openT >= 0.22) {
+          c.x += c.vx * dt;
+          c.vx *= Math.pow(0.001, dt);
+          if (Math.abs(c.vx) < 2) c.vx = 0;
+          if (!c.opened && c.openT >= 0.12) c.opened = true;
+          if (c.opened && !c.burstDone && c.openT >= 0.22) {
             burstChestCoins(c);
             c.burstDone = true;
+            chestBurstSeen.add(c.id);
           }
         }
-      }
 
-      // pushable by player (heavy/slow)
-      const pr = PLAYER_R + 10;
-      const halfW = c.w * 0.45;
-      const top = c.y - c.h;
-      const bottom = c.y + 6;
-      const closestY = clamp(player.y - 6, top, bottom);
-      const dx = c.x - player.x;
-      const dy = closestY - (player.y - 6);
-      const minX = halfW + pr;
-      if (Math.abs(dx) < minX && Math.abs(dy) < (c.h * 0.55 + pr * 0.2)) {
-        const push = (minX - Math.abs(dx));
-        const dir = dx === 0 ? (player.facing || 1) : Math.sign(dx);
-        c.x += dir * push;
-        c.vx += dir * 55; // heavy: small push
-        c.vx = clamp(c.vx, -90, 90);
+        if (c.ownerId === localPlayerId()) {
+          const pr = PLAYER_R + 10;
+          const halfW = c.w * 0.45;
+          const top = c.y - c.h;
+          const bottom = c.y + 6;
+          const closestY = clamp(player.y - 6, top, bottom);
+          const dx = c.x - player.x;
+          const dy = closestY - (player.y - 6);
+          const minX = halfW + pr;
+          if (Math.abs(dx) < minX && Math.abs(dy) < (c.h * 0.55 + pr * 0.2)) {
+            const push = minX - Math.abs(dx);
+            const dir = dx === 0 ? (player.facing || 1) : Math.sign(dx);
+            c.x += dir * push;
+            c.vx = clamp(c.vx + dir * 55, -90, 90);
+          }
+        }
+        c.x = clamp(c.x, BOUND.x0 + 24, BOUND.x1 - 24);
       }
-      c.x = clamp(c.x, BOUND.x0 + 24, BOUND.x1 - 24);
     }
 
     const magnetRadius = 420; // wider activation
     const pickupRadius = 36;
-    const forceMagnetAll = !!(stageClearing && stagePhase === 'intermission' && stageTransition <= 0.25 && waveChest && waveChest.burstDone);
+    const forceMagnetAll = !!(stageClearing && stagePhase === 'intermission' &&
+      stageTransition <= 0.25 && waveChests.some(c => c.burstDone));
 
     for (let i = chestCoins.length - 1; i >= 0; i--) {
       const coin = chestCoins[i];
@@ -1154,8 +1374,7 @@
   function drawChestAndCoins() {
     drawCoinDropFx();
     // Draw chest first, then coins on top so chest doesn't cover coins.
-    if (waveChest) {
-      const c = waveChest;
+    for (const c of waveChests) {
       let frame = 0;
       if (c.opened) {
         // animate 0->3 once, then hold last frame (do not close)
@@ -1174,6 +1393,16 @@
         ctx.globalAlpha = 1;
         ctx.drawImage(img, Math.round(c.x - w / 2), Math.round(c.y - h + 6), Math.round(w), Math.round(h));
       }
+      ctx.save();
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,.8)';
+      ctx.fillStyle = c.ownerId === localPlayerId() ? '#ffe38a' : '#d8d8d8';
+      const label = c.ownerName || 'PLAYER';
+      ctx.strokeText(label, Math.round(c.x), Math.round(c.groundY + 13));
+      ctx.fillText(label, Math.round(c.x), Math.round(c.groundY + 13));
+      ctx.restore();
     }
 
     for (const coin of chestCoins) {
@@ -1201,16 +1430,17 @@
   function setState(s) {
     if (p.state === s) return;
     if (p.state === 'attack' && s !== 'attack') {
-      p.attackCd = ATTACK_CD; // nghỉ sau khi chém xong
+      p.attackCd = active === 'mage' ? MAGE_ATTACK_CD : ATTACK_CD;
       p.hitDamage = 1; p.chargeRatio = 0; p.chargeT = 0;
     }
     p.state = s; p.t = 0;
     if (s === 'attack') {
       p.attackUsesAim = Number.isFinite(p.aimAngle);
       p.attackAngle = p.attackUsesAim ? p.aimAngle : (p.facing < 0 ? Math.PI : 0);
-      p.t = ATTACK_START_FRAME / M.anims.attack.fps; // bắt đầu ngay frame 1 (khớp thế sạc)
+      p.t = active === 'mage' ? 0 : ATTACK_START_FRAME / M.anims.attack.fps;
       p.pendingRelease = false; mousePending = false;
       p.attackHits = new Set();
+      if (active === 'mage') p.mageShotFired = false;
       shake = Math.max(shake, 1.6 + (p.hitDamage - 1) * 5); // càng sạc, tung đòn càng rung
     }
   }
@@ -1248,7 +1478,7 @@
     const previous = obj.state;
     if (obj === a) setArcherState(s); else setState(s);
     if (previous !== s && window.GAME_AUDIO) {
-      if (s === 'attack') window.GAME_AUDIO.play('slash');
+      if (s === 'attack' && active !== 'mage') window.GAME_AUDIO.play('slash');
       if (s === 'dash') window.GAME_AUDIO.play('dash');
     }
   }
@@ -1310,6 +1540,36 @@
     });
     spark(bx, by, '#ffe9a8', 4);
   }
+  function fireMageOrb() {
+    p.mageShotFired = true;
+    const crystalX = -M.anchor.x + MAGE_STAFF_X +
+      MAGE_STAFF_SIZE * MAGE_STAFF_CRYSTAL_X / 64;
+    const crystalY = -M.anchor.y + MAGE_STAFF_Y +
+      MAGE_STAFF_SIZE * MAGE_STAFF_CRYSTAL_Y / 64;
+    const bx = p.x + p.facing * crystalX * SCALE;
+    const by = p.y + crystalY * SCALE;
+    // Aim precisely toward mouse world point (fallback to current aim).
+    let aim = Number.isFinite(p.aimAngle) ? p.aimAngle : (p.facing < 0 ? Math.PI : 0);
+    if (mouseX !== null && mouseY !== null) {
+      const wx = mouseX / zoom + cam.x;
+      const wy = mouseY / zoom + cam.y;
+      const dx = wx - bx;
+      const dy = wy - by;
+      if (Math.hypot(dx, dy) > 0.001) aim = Math.atan2(dy, dx);
+    }
+    p.aimAngle = aim;
+    const ux = Math.cos(aim), uy = Math.sin(aim);
+    arrows.push({
+      id: ++arrowSequence,
+      kind: 'mage',
+      x: bx, y: by, dx: ux, dy: uy, angle: aim,
+      speed: MAGE_PROJECTILE_SPEED, range: MAGE_PROJECTILE_RANGE,
+      travelled: 0, age: 0, launchHold: MAGE_PROJECTILE_LAUNCH_HOLD,
+      damage: MAGE_BASE_DAMAGE, pierceChance: 0, pierced: 0,
+      dead: false, hit: new Set(),
+    });
+    spark(bx, by, '#8cecff', 6);
+  }
 
   /* ---------------- enemies ---------------- */
   // Kích thước đã nhân 3 để cùng world scale với sprite player (vẽ ở SCALE=3).
@@ -1317,7 +1577,7 @@
     slime: { r: 52, h: 92, speed: 72, hp: 2.5, range: 68, body: '#7bd35a', eye: '#f3ffd2', sprite: true },
     bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
     goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 70, body: '#6a8a42', eye: '#ffd36a', sprite: true },
-    skeleton: { r: 42, h: 104, speed: 78, hp: 2.2, range: 360, minRange: 170, body: '#d8d2c8', eye: '#ff8a7a', sprite: true },
+    skeleton: { r: 42, h: 104, speed: 78, hp: 2.2, range: 320, minRange: 170, body: '#d8d2c8', eye: '#ff8a7a', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -1345,8 +1605,10 @@
         : type === 'skeleton'
           ? (0.96 + Math.random() * 0.08)
           : (0.98 + Math.random() * 0.08);
-    const baseDamage = type === 'bat' ? 5 : type === 'goblin' ? 6 : type === 'skeleton' ? 7 : 8;
-    const damage = Math.max(1, Math.round((Number.isFinite(opts.damage) ? opts.damage : (baseDamage * damageMultiplier)) * 10) / 10);
+    const baseDamage = type === 'bat' ? 5 : type === 'goblin' ? 6 : type === 'skeleton' ? 4 : 8;
+    const sizeDamageMultiplier = type === 'slime' ? Math.min(1, scale) : 1;
+    const damage = Math.max(1, Math.round((Number.isFinite(opts.damage)
+      ? opts.damage : baseDamage * damageMultiplier * sizeDamageMultiplier) * 10) / 10);
     const e = {
       id: opts.id || `${window.MULTIPLAYER && window.MULTIPLAYER.playerId || 'solo'}:${++enemySequence}`,
       type, def, x, y,
@@ -1362,6 +1624,9 @@
       flash: 0, kx: 0, ky: 0, dead: false, invuln: 0,
       critStacks: 0,
       lastHitDamage: 0,
+      bleedT: 0,
+      bleedTick: 0,
+      bleedDmg: 0,
       burnT: 0,
       burnTick: 0,
       burnDmg: 0,
@@ -1384,7 +1649,7 @@
       e.flutter = rnd(0, Math.PI * 2);
     }
     if (type === 'skeleton') {
-      e.cd = rnd(0.4, 0.9);
+      e.cd = rnd(1.2, 1.8);
       e.minRange = (def.minRange || 170) * scale;
       e.aimDx = 1; e.aimDy = 0;
       e.shotFired = false;
@@ -1451,7 +1716,7 @@
         const cx2 = clamp(e.x + Math.cos(ang) * d, BOUND.x0, BOUND.x1);
         const cy2 = clamp(e.y + Math.sin(ang) * d, BOUND.y0, BOUND.y1);
         const child = makeEnemy('slime', cx2, cy2, {
-          scale: childScale, color: e.color, hp: childHp, damage: e.damage,
+          scale: childScale, color: e.color, hp: childHp,
           damageMultiplier: e.damageMultiplier,
         });
         child.kx = Math.cos(ang) * 220; child.ky = Math.sin(ang) * 160;
@@ -1500,19 +1765,45 @@
     const playerId = multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
     const local = hero();
     const targets = [{
-      id: playerId, x: local.x, y: local.y, health: playerHealth, local: true,
+      id: playerId, name: multiplayer && multiplayer.playerName || 'PLAYER',
+      x: local.x, y: local.y, health: playerHealth, local: true,
     }];
-    const room = multiplayer && multiplayer.room;
-    if (stageClearing && room && room.ownerId === multiplayer.playerId) {
-      for (const remote of multiplayer.remotePlayers) {
+    if (stageClearing && multiplayer && multiplayer.connected) {
+      for (const remote of multiplayer.remotePlayers || []) {
         targets.push({
-          id: remote.id, x: remote.x, y: remote.y,
+          id: remote.id,
+          name: remote.name || 'PLAYER',
+          x: remote.x,
+          y: remote.y,
           health: Number.isFinite(remote.health) ? remote.health : PLAYER_MAX_HEALTH,
           local: false,
         });
       }
     }
     return targets;
+  }
+
+  function getSpectators() {
+    return getPlayerTargets().filter(target => !target.local && target.health > 0);
+  }
+  function cycleSpectator(direction) {
+    if (!stageClearing || playerHealth > 0) return;
+    const targets = getSpectators();
+    if (!targets.length) {
+      spectatorTargetId = null;
+      return;
+    }
+    const index = targets.findIndex(target => target.id === spectatorTargetId);
+    const next = index < 0
+      ? (direction > 0 ? 0 : targets.length - 1)
+      : (index + direction + targets.length) % targets.length;
+    spectatorTargetId = targets[next].id;
+  }
+  function getSpectatorButtons() {
+    return [
+      { x: VIEW_W / 2 - 88, y: VIEW_H - 54, w: 42, h: 38, direction: -1 },
+      { x: VIEW_W / 2 + 46, y: VIEW_H - 54, w: 42, h: 38, direction: 1 },
+    ];
   }
 
   function selectEnemyTarget(enemy) {
@@ -1559,13 +1850,14 @@
     return plan.pool[plan.pool.length - 1] || 'slime';
   }
 
-  function clearStageRuntimeState() {
+  function clearStageRuntimeState(preserveWorldDrops = false) {
     enemies.length = 0;
     damageNumbers.length = 0;
     enemyArrows.length = 0;
     enemyStuckArrows.length = 0;
     arrows.length = 0;
     stuckArrows.length = 0;
+    mageImpactFx.length = 0;
     particles.length = 0;
     rings.length = 0;
     slashHits.length = 0;
@@ -1573,20 +1865,33 @@
     deathFx.length = 0;
     critExplosions.length = 0;
     fireAuras.length = 0;
-    worldDrops.length = 0;
+    lightningBolts.length = 0;
+    if (!preserveWorldDrops) worldDrops.length = 0;
     chestCoins.length = 0;
     coinDropFx.length = 0;
     spawnBeams.length = 0;
-    waveChest = null;
+    waveChests = [];
+    chestBurstSeen.clear();
+    merchantStock = [];
+    merchantPosition = null;
+    merchantPopupIndex = -1;
+    merchantPopupDismissed = false;
+    merchantPurchased.clear();
     lastKillPos = null;
     intermissionSkipVotes.clear();
     shake = 0;
     freeze = 0;
   }
 
-  function startStageWave(wave) {
+  function startStageWave(wave, preserveWorldDrops = false) {
     stageWave = wave;
-    stagePhase = 'active';
+    const multiplayer = window.MULTIPLAYER;
+    const room = multiplayer && multiplayer.room;
+    const ownsWorld = !room || room.ownerId === multiplayer.playerId;
+    const previousWaveWasMerchant = stagePhase === 'merchant';
+    const merchantWave = ownsWorld && wave > 1 && !previousWaveWasMerchant &&
+      Math.random() < 0.3;
+    stagePhase = merchantWave ? 'merchant' : 'active';
     stageTransition = 0;
     stageEnding = false;
     intermissionSkipVotes.clear();
@@ -1598,12 +1903,32 @@
       local.state = 'idle'; local.t = 0; local.vx = local.vy = 0;
       local.chargeT = 0; local.chargeRatio = 0; local.pendingRelease = false; local.attackCd = 0;
     }
-    const multiplayer = window.MULTIPLAYER;
-    const room = multiplayer && multiplayer.room;
-    const ownsWorld = !room || room.ownerId === multiplayer.playerId;
     if (!ownsWorld) return;
 
-    clearStageRuntimeState();
+    clearStageRuntimeState(preserveWorldDrops);
+    if (merchantWave) {
+      const living = getPlayerTargets().filter(target => target.health > 0);
+      const centerX = living.length
+        ? living.reduce((sum, target) => sum + target.x, 0) / living.length
+        : WORLD_W / 2;
+      const centerY = living.length
+        ? living.reduce((sum, target) => sum + target.y, 0) / living.length
+        : WORLD_H / 2;
+      const merchantOffsetX = centerX + 140 <= BOUND.x1 - 100 ? 140 : -140;
+      merchantPosition = {
+        x: clamp(centerX + merchantOffsetX, BOUND.x0 + 200, BOUND.x1 - 200),
+        y: clamp(centerY, BOUND.y0 + 80, BOUND.y1 - 80),
+      };
+      const pool = Object.keys(ITEM_DEFS);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      merchantStock = pool.slice(0, 3).map(type => ({ type, price: merchantItemPrice(type) }));
+      addMerchantSpawnBeams();
+      return;
+    }
+
     const players = getPlayerTargets().filter(target => target.health > 0);
     const hpMultiplier = 1 + (wave - 1) * 0.35; // scales up each wave
     const damageMultiplier = Math.min(1.6, 1 + (wave - 1) * 0.07);
@@ -1691,7 +2016,8 @@
 
   function startGameMode(mode) {
     started = true;
-    stageClearing = String(mode || '').toUpperCase() === 'STAGE CLEARING';
+    const modeName = String(mode || 'STAGE CLEARING').trim().toUpperCase();
+    stageClearing = !['BOSS RUSH', 'GUILD TRIALS', 'ENDLESS TOWER'].includes(modeName);
     stageWave = 0;
     stagePhase = stageClearing ? 'active' : 'inactive';
     stageTransition = 0;
@@ -1737,10 +2063,57 @@
     }
     const prevWave = stageWave;
     const prevPhase = stagePhase;
+    const enteredMerchantWave = state.phase === 'merchant' &&
+      (prevPhase !== 'merchant' || prevWave !== state.wave || !merchantPosition);
     stageWave = state.wave;
-    stagePhase = state.phase === 'intermission' ? 'intermission' : 'active';
+    stagePhase = state.phase === 'merchant' ? 'merchant'
+      : state.phase === 'intermission' ? 'intermission' : 'active';
     stageTransition = Number.isFinite(state.transition)
       ? clamp(state.transition, 0, INTERMISSION_WAIT) : 0;
+    if (Array.isArray(state.chests)) {
+      waveChests = state.chests.filter(chest =>
+        chest && typeof chest.id === 'string' && typeof chest.ownerId === 'string' &&
+        Number.isFinite(chest.x) && Number.isFinite(chest.y) &&
+        Number.isFinite(chest.groundY) && (!chest.itemType || ITEM_DEFS[chest.itemType]))
+        .map(chest => ({
+          ...chest,
+          ownerName: getPlayerDisplayName(chest.ownerId, chest.ownerName),
+          w: 38,
+          h: 30,
+          vx: Number.isFinite(chest.vx) ? chest.vx : 0,
+          vy: Number.isFinite(chest.vy) ? chest.vy : 0,
+          openT: Number.isFinite(chest.openT) ? chest.openT : 0,
+          burstDone: chest.burstDone === true,
+        }));
+      for (const chest of waveChests) {
+        if (chest.burstDone && chest.ownerId === localPlayerId() &&
+            !chestBurstSeen.has(chest.id)) {
+          burstChestCoins(chest, false);
+          chestBurstSeen.add(chest.id);
+        }
+      }
+    }
+    if (stagePhase === 'merchant' && state.merchant &&
+        state.merchant.position &&
+        Number.isFinite(state.merchant.position.x) &&
+        Number.isFinite(state.merchant.position.y) &&
+        Array.isArray(state.merchant.stock)) {
+      merchantPosition = {
+        x: state.merchant.position.x,
+        y: state.merchant.position.y,
+      };
+      merchantStock = state.merchant.stock.filter(entry =>
+        entry && ITEM_DEFS[entry.type] && Number.isFinite(entry.price) &&
+        entry.price >= 0).slice(0, 3).map(entry => ({
+        type: entry.type,
+        price: entry.price,
+      }));
+      if (enteredMerchantWave) addMerchantSpawnBeams();
+    } else if (stagePhase !== 'merchant') {
+      merchantPosition = null;
+      merchantStock = [];
+      merchantPopupIndex = -1;
+    }
     if (prevWave !== stageWave || (prevPhase === 'intermission' && stagePhase === 'active')) {
       intermissionSkipVotes.clear();
     }
@@ -1813,17 +2186,19 @@
         damage <= 0 || damage > 9 ||
         (damage > 2 && message.critical !== true && message.kind !== 'item-proc' &&
           message.itemBonus !== true)) return;
-    const range = message.kind === 'arrow' ? 1000 : message.kind === 'item-proc' ? 620 : 280;
+    const range = message.kind === 'arrow' || message.kind === 'mage-splash' ? 1000
+      : message.kind === 'item-proc' ? 620 : 280;
     if (Math.hypot(remote.x - enemy.x, remote.y - enemy.y) > range) return;
     enemy.hp -= damage;
-    applyRemoteItemHitEffects(enemy, damage, message.itemEffects);
+    applyRemoteItemHitEffects(enemy, damage, message.itemEffects, remote.hero);
     addDamageNumber(enemy.x, enemy.y - enemy.h - 10, damage, '#f2ead8', message.critical === true);
     enemy.flash = .18;
     if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
     const knockbackDamage = message.critical === true ? damage / CRITICAL_HIT_MULTIPLIER : damage;
-    enemy.kx += remote.facing * (message.kind === 'arrow' ? 200 : 260) * knockbackDamage;
-    enemy.ky -= message.kind === 'arrow' ? 40 : 70;
-    spark(enemy.x, enemy.y - enemy.def.h / 2, message.kind === 'arrow' ? '#ffe9a8' : '#bff4ff', 8);
+    const projectileHit = message.kind === 'arrow' || message.kind === 'mage-splash';
+    enemy.kx += remote.facing * (projectileHit ? 200 : 260) * knockbackDamage;
+    enemy.ky -= projectileHit ? 40 : 70;
+    spark(enemy.x, enemy.y - enemy.def.h / 2, projectileHit ? '#ffe9a8' : '#bff4ff', 8);
     ring(enemy.x, enemy.y - enemy.def.h / 2);
     if (enemy.hp <= 0) {
       killEnemy(enemy, enemy.x, enemy.y - enemy.def.h / 2, '#ffb46b',
@@ -1851,6 +2226,29 @@
     });
   }
 
+  function applyMageSplashDamage(x, y, primaryTarget, damage) {
+    const splashDamage = damage * MAGE_SPLASH_DAMAGE_RATIO;
+    for (const enemy of enemies) {
+      if (!enemy || enemy === primaryTarget || enemy.dead || enemy.invuln > 0) continue;
+      const hitX = enemy.x;
+      const hitY = enemy.y - enemy.h * 0.45;
+      const dx = hitX - x;
+      const dy = hitY - y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > MAGE_SPLASH_RADIUS) continue;
+
+      enemy.hp -= splashDamage;
+      enemy.lastHitDamage = splashDamage;
+      enemy.lastHitCritical = false;
+      enemy.flash = 0.18;
+      enemy.kx += (dx / (distance || 1)) * 80;
+      enemy.ky += (dy / (distance || 1)) * 40 - 20;
+      addDamageNumber(hitX, enemy.y - enemy.h - 10, splashDamage, '#9defff');
+      sendEnemyHit(enemy, splashDamage, 'mage-splash');
+      if (enemy.hp <= 0) killEnemy(enemy, hitX, hitY, '#bff4ff');
+    }
+  }
+
   function updateDamageNumbers(dt) {
     for (let i = damageNumbers.length - 1; i >= 0; i--) {
       const number = damageNumbers[i];
@@ -1858,6 +2256,14 @@
       number.y -= (number.critical ? 42 : 32) * dt;
       number.x += number.drift * dt;
       if (number.life >= number.max) damageNumbers.splice(i, 1);
+    }
+  }
+
+  function updateLightningBolts(dt) {
+    for (let i = lightningBolts.length - 1; i >= 0; i--) {
+      const bolt = lightningBolts[i];
+      bolt.life += dt;
+      if (bolt.life >= bolt.maxLife) lightningBolts.splice(i, 1);
     }
   }
 
@@ -2094,8 +2500,168 @@
   }
 
   function getSkipWaveButton() { return { ...SKIP_WAVE_BUTTON }; }
+  function getMerchantPedestal(index) {
+    if (!merchantPosition) return null;
+    return { x: merchantPosition.x + (index - 1) * 150, y: merchantPosition.y + 28 };
+  }
+  function addMerchantSpawnBeams() {
+    if (!merchantPosition) return;
+    addSpawnBeamAt(merchantPosition.x, merchantPosition.y, 170, 300);
+    for (let i = 0; i < merchantStock.length; i++) {
+      const pedestal = getMerchantPedestal(i);
+      addSpawnBeamAt(pedestal.x, pedestal.y, 130, 230);
+    }
+  }
+  function getMerchantPopupRect() {
+    return { x: VIEW_W / 2 - 160, y: 104, w: 320, h: 150 };
+  }
+  function getMerchantBuyButton() {
+    const popup = getMerchantPopupRect();
+    return { x: popup.x + 98, y: popup.y + 116, w: 124, h: 25 };
+  }
+  function updateMerchantInteraction() {
+    if (stagePhase !== 'merchant' || !merchantPosition) {
+      merchantPopupIndex = -1;
+      return;
+    }
+    const player = hero();
+    let nearest = -1;
+    let nearestDistance = 140;
+    for (let i = 0; i < merchantStock.length; i++) {
+      const pedestal = getMerchantPedestal(i);
+      const distance = Math.hypot(player.x - pedestal.x, player.y - pedestal.y);
+      if (distance < nearestDistance) {
+        nearest = i;
+        nearestDistance = distance;
+      }
+    }
+    merchantPopupIndex = nearest;
+  }
+  function buyMerchantItem() {
+    if (stagePhase !== 'merchant' || merchantPopupIndex < 0) return false;
+    const stock = merchantStock[merchantPopupIndex];
+    if (!stock) return false;
+    const purchaseId = `${stageWave}:${merchantPopupIndex}`;
+    if (merchantPurchased.has(purchaseId) || playerMoney < stock.price) return false;
+    const slot = inventory.bag.findIndex(item => !item);
+    if (slot < 0) return false;
+    const item = makeItem(stock.type);
+    if (!item) return false;
+    inventory.bag[slot] = item;
+    playerMoney -= stock.price;
+    merchantPurchased.add(purchaseId);
+    if (window.GAME_AUDIO) window.GAME_AUDIO.play('purchase');
+    return true;
+  }
+  function drawMerchantWorld() {
+    if (stagePhase !== 'merchant' || !merchantPosition) return;
+    const merchantW = 112, merchantH = 112;
+    if (MERCHANT_IMG.complete && MERCHANT_IMG.naturalWidth) {
+      ctx.drawImage(MERCHANT_IMG, merchantPosition.x - merchantW / 2,
+        merchantPosition.y - merchantH - 4, merchantW, merchantH);
+    }
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillStyle = '#ffe39a';
+    ctx.fillText('THƯƠNG NHÂN', merchantPosition.x, merchantPosition.y - 122);
+    for (let i = 0; i < merchantStock.length; i++) {
+      const stock = merchantStock[i];
+      const pedestal = getMerchantPedestal(i);
+      if (PEDESTAL_IMG.complete && PEDESTAL_IMG.naturalWidth) {
+        ctx.drawImage(PEDESTAL_IMG, pedestal.x - 42, pedestal.y - 66, 84, 78);
+      }
+      const definition = getItemDef(stock.type);
+      const icon = definition && definition.frames && definition.frames[0];
+      if (icon && icon.complete && icon.naturalWidth) {
+        const iconSize = 54;
+        const pedestalTop = pedestal.y - 66;
+        ctx.drawImage(icon, pedestal.x - iconSize / 2,
+          pedestalTop - iconSize + 4, iconSize, iconSize);
+      }
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = getItemRarity(stock.type).color;
+      ctx.fillText(definition ? definition.name : stock.type, pedestal.x, pedestal.y + 24);
+      ctx.fillStyle = '#ffd86a';
+      ctx.fillText(`${stock.price} VÀNG`, pedestal.x, pedestal.y + 40);
+    }
+    ctx.restore();
+  }
+  function drawMerchantPopup() {
+    if (merchantPopupIndex < 0) return;
+    const stock = merchantStock[merchantPopupIndex];
+    const definition = stock && getItemDef(stock.type);
+    if (!stock || !definition) return;
+    const popup = getMerchantPopupRect();
+    const button = getMerchantBuyButton();
+    const purchaseId = `${stageWave}:${merchantPopupIndex}`;
+    const purchased = merchantPurchased.has(purchaseId);
+    ctx.save();
+    ctx.fillStyle = 'rgba(12,17,26,.96)';
+    ctx.fillRect(popup.x, popup.y, popup.w, popup.h);
+    ctx.strokeStyle = getItemRarity(stock.type).color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(popup.x + 1, popup.y + 1, popup.w - 2, popup.h - 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = getItemRarity(stock.type).color;
+    ctx.fillText(definition.name, popup.x + popup.w / 2, popup.y + 10);
+    ctx.font = '11px sans-serif';
+    ctx.fillStyle = '#e2e6ee';
+    const descriptionLines = [];
+    let descriptionLine = '';
+    for (const word of definition.desc.split(/\s+/)) {
+      const candidate = descriptionLine ? `${descriptionLine} ${word}` : word;
+      if (descriptionLine && ctx.measureText(candidate).width > popup.w - 24) {
+        descriptionLines.push(descriptionLine);
+        descriptionLine = word;
+      } else {
+        descriptionLine = candidate;
+      }
+    }
+    if (descriptionLine) descriptionLines.push(descriptionLine);
+    descriptionLines.slice(0, 3).forEach((line, index) => {
+      ctx.fillText(line, popup.x + popup.w / 2, popup.y + 32 + index * 14);
+    });
+    ctx.fillText(`${stock.price} VÀNG`, popup.x + popup.w / 2, popup.y + 80);
+    ctx.fillStyle = purchased ? '#353b45' : (playerMoney >= stock.price ? '#6d5929' : '#353b45');
+    ctx.fillRect(button.x, button.y, button.w, button.h);
+    ctx.strokeStyle = purchased ? '#727985' : '#ffd86a';
+    ctx.strokeRect(button.x + .5, button.y + .5, button.w - 1, button.h - 1);
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = purchased ? '#a3a8b0' : '#fff3c2';
+    ctx.fillText(purchased ? 'ĐÃ MUA' : 'MUA', button.x + button.w / 2, button.y + button.h / 2);
+    ctx.restore();
+  }
+  function drawSpectatorOverlay() {
+    if (!stageClearing || playerHealth > 0 || stageSummary || stageEnding) return;
+    const target = getSpectators().find(entry => entry.id === spectatorTargetId);
+    const buttons = getSpectatorButtons();
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(12,17,26,.86)';
+    ctx.fillRect(VIEW_W / 2 - 120, VIEW_H - 52, 240, 34);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = '#f2ead8';
+    ctx.fillText(target ? `ĐANG THEO DÕI: ${target.name}` : 'KHÔNG CÓ ĐỒNG ĐỘI SỐNG', VIEW_W / 2, VIEW_H - 35);
+    for (const button of buttons) {
+      ctx.fillStyle = 'rgba(34,45,62,.95)';
+      ctx.fillRect(button.x, button.y, button.w, button.h);
+      ctx.strokeStyle = '#d6b46a';
+      ctx.strokeRect(button.x + .5, button.y + .5, button.w - 1, button.h - 1);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#fff3c2';
+      ctx.fillText(button.direction < 0 ? '<' : '>', button.x + button.w / 2, button.y + button.h / 2);
+    }
+    ctx.restore();
+  }
   function toggleWaveSkipVote() {
-    if (!started || !stageClearing || stagePhase !== 'intermission' || stageSummary || stageEnding || window.MENU_VISIBLE) return;
+    if (!started || !stageClearing ||
+        (stagePhase !== 'intermission' && stagePhase !== 'merchant') ||
+        stageSummary || stageEnding || window.MENU_VISIBLE) return;
     const info = getIntermissionSkipInfo();
     const next = !info.myVoted;
     if (next) intermissionSkipVotes.add(info.myId);
@@ -2107,14 +2673,13 @@
   }
 
   function canStartNextWaveNow() {
-    if (waveChest && !waveChest.burstDone) return false;
+    if (waveChests.some(chest => !chest.burstDone)) return false;
     if (chestCoins.length > 0) return false;
     return true;
   }
 
   function beginNextWaveFromIntermission() {
-    clearStageRuntimeState();
-    startStageWave(stageWave + 1);
+    startStageWave(stageWave + 1, true);
   }
 
   function updateStageProgress(dt) {
@@ -2127,16 +2692,20 @@
       showStageSummary();
       return;
     }
+    if (stagePhase === 'merchant') {
+      if (getIntermissionSkipInfo().allVoted) beginNextWaveFromIntermission();
+      return;
+    }
     if (stagePhase === 'active' && enemies.every(enemy => enemy.dead)) {
       // spawn chest from last killed enemy
-      if (!waveChest && lastKillPos) spawnWaveChest(lastKillPos.x, lastKillPos.y);
+      if (!waveChests.length) spawnWaveChests();
       stageWavesCleared = Math.max(stageWavesCleared, stageWave);
       stagePhase = 'intermission';
       stageTransition = INTERMISSION_WAIT; // wait before next wave
       intermissionSkipVotes.clear();
     } else if (stagePhase === 'intermission') {
       // keep counting down, but don't start next wave before chest finished bursting
-      if (waveChest && !waveChest.burstDone) {
+      if (waveChests.some(chest => !chest.burstDone)) {
         stageTransition = Math.max(stageTransition, 1.5);
       }
 
@@ -2144,13 +2713,14 @@
       const skipAll = skipInfo.allVoted;
 
       // when timer hits zero or everyone skips, pull remaining coins to player then start next wave
-      if ((stageTransition <= 0 || skipAll) && chestCoins.length > 0 && waveChest && waveChest.burstDone) {
+      if ((stageTransition <= 0 || skipAll) && chestCoins.length > 0 &&
+          waveChests.some(chest => chest.burstDone)) {
         for (const c of chestCoins) c.magnet = true;
       }
 
       stageTransition = Math.max(0, stageTransition - dt);
 
-      if ((stageTransition <= 0 || skipAll) && !(waveChest && !waveChest.burstDone)) {
+      if ((stageTransition <= 0 || skipAll) && !waveChests.some(chest => !chest.burstDone)) {
         if (chestCoins.length > 0) {
           for (const c of chestCoins) c.magnet = true;
           // wait for coin pickup to complete
@@ -2184,7 +2754,7 @@
     }
     if (data.type === 'item-drop-spawn' && data.drop && data.drop.uid && data.drop.type) {
       if (!worldDrops.some(d => d.uid === data.drop.uid)) {
-        worldDrops.push({
+        const drop = {
           uid: data.drop.uid,
           type: data.drop.type,
           x: Number.isFinite(data.drop.x) ? data.drop.x : 0,
@@ -2195,11 +2765,14 @@
           bob: Math.random() * Math.PI * 2,
           groundY: Number.isFinite(data.drop.groundY) ? data.drop.groundY : (data.drop.y || 0),
           ownerId: data.drop.ownerId || null,
-        });
+          pickupDelay: Number.isFinite(data.drop.pickupDelay) ? data.drop.pickupDelay : 1,
+        };
+        worldDrops.push(drop);
       }
     }
     if (data.type === 'item-drop-pickup' && data.uid) {
-      const idx = worldDrops.findIndex(d => d.uid === data.uid);
+      const idx = worldDrops.findIndex(d => d.uid === data.uid &&
+        (!d.ownerId || d.ownerId === data.playerId));
       if (idx !== -1) worldDrops.splice(idx, 1);
     }
     if (data.type === 'host-migrated' && data.world) {
@@ -2252,6 +2825,29 @@
     const slowFactor = (e.freezeT || 0) > 0 ? 0.7 : 1;
     e.kx *= Math.pow(0.02, dt); e.ky *= Math.pow(0.02, dt);
     e.x += e.kx * dt; e.y += e.ky * dt;
+    if ((e.bleedT || 0) > 0 && !e.dead) {
+      const bleedStep = Math.min(dt, e.bleedT);
+      e.bleedT = Math.max(0, e.bleedT - dt);
+      e.bleedTick = (e.bleedTick || AXEMAN_BLEED_INTERVAL) - bleedStep;
+      while (e.bleedTick <= 0 && bleedStep > 0 && !e.dead) {
+        e.bleedTick += AXEMAN_BLEED_INTERVAL;
+        const bleedDamage = Math.max(0.2, e.bleedDmg || 0);
+        e.hp -= bleedDamage;
+        e.flash = Math.max(e.flash, 0.08);
+        addDamageNumber(e.x, e.y - e.h - 14, bleedDamage, '#d94a64');
+        spark(e.x, e.y - e.h * 0.45, '#d94a64', 3);
+        if (e.hp <= 0) {
+          killEnemy(e, e.x, e.y - e.h * 0.4, '#d94a64');
+          break;
+        }
+      }
+      if (e.bleedT <= 0) {
+        e.bleedT = 0;
+        e.bleedTick = 0;
+        e.bleedDmg = 0;
+      }
+      if (e.dead) return;
+    }
     if ((e.poisonT || 0) > 0 && !e.dead) {
       e.poisonT = Math.max(0, e.poisonT - dt);
       e.poisonTick = (e.poisonTick || 1) - dt;
@@ -2347,7 +2943,7 @@
       } else if (e.type === 'skeleton') {
         // Skeleton: stand still, aim bow, shoot once, recover. No lunge.
         e.t += dt * slowFactor;
-        const windup = 0.42;
+        const windup = 0.55;
         const release = 0.18;
         const recover = 0.30;
         const total = windup + release + recover;
@@ -2362,7 +2958,7 @@
           e.shotFired = true;
         }
         if (e.t >= total) {
-          e.state = 'idle'; e.t = 0; e.cd = 0.85 + rnd(0, 0.45);
+          e.state = 'idle'; e.t = 0; e.cd = 2.0 + rnd(0, 0.6);
           e.attackTarget = null; e.attackHitPlayer = false; e.shotFired = false;
         }
       } else {
@@ -2543,9 +3139,68 @@
     }
   }
 
+  function getAxeAttackMask(frameIndex) {
+    if (AXE_ATTACK_MASKS[frameIndex]) return AXE_ATTACK_MASKS[frameIndex];
+    const img = AXE_ATTACK_FRAMES[frameIndex];
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return null;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    let data;
+    try {
+      g.drawImage(img, 0, 0);
+      data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+    } catch (error) {
+      console.error(`Unable to read axe attack frame ${frameIndex} for hit detection.`, error);
+      AXE_ATTACK_MASKS[frameIndex] = [];
+      return AXE_ATTACK_MASKS[frameIndex];
+    }
+
+    const STEP = 2;
+    const drawSize = AXE_ATTACK_SIZE * SCALE;
+    const bx = -M.anchor.x * SCALE;
+    const by = -M.anchor.y * SCALE;
+    const attackOffset = (M.crop.w - AXE_ATTACK_SIZE) * SCALE / 2;
+    const drawX = bx + attackOffset + AXE_ATTACK_FORWARD_X * SCALE;
+    const drawY = by + attackOffset + AXE_ATTACK_OFFSET_Y * SCALE;
+    const points = [];
+    for (let sy = 0; sy < canvas.height; sy += STEP) {
+      for (let sx = 0; sx < canvas.width; sx += STEP) {
+        if (data[(sy * canvas.width + sx) * 4 + 3] <= 40) continue;
+        const sampleWidth = Math.min(STEP, canvas.width - sx);
+        const sampleHeight = Math.min(STEP, canvas.height - sy);
+        const scaleX = drawSize / canvas.width;
+        const scaleY = drawSize / canvas.height;
+        points.push({
+          x: drawX + (sx + sampleWidth / 2) * scaleX,
+          y: drawY + (sy + sampleHeight / 2) * scaleY,
+          r: Math.hypot(sampleWidth * scaleX / 2, sampleHeight * scaleY / 2),
+        });
+      }
+    }
+    if (!points.length) {
+      console.error(`Axe attack frame ${frameIndex} contains no opaque pixels for hit detection.`);
+    }
+    AXE_ATTACK_MASKS[frameIndex] = points;
+    return points;
+  }
+
   function tryAttackHits() {
-    if (p.state !== 'attack' || p.t < HIT_FROM || p.t > HIT_TO) return;
-    const mask = HIT_MASKS[animFrame()];
+    const isAxeman = active === 'axeman';
+    if (p.state !== 'attack' || p.t < HIT_FROM ||
+        p.t > (isAxeman ? ATTACK_DUR : HIT_TO)) return;
+    let mask;
+    if (isAxeman) {
+      const axeElapsed = clamp(p.t / ATTACK_DUR, 0, 1) * AXE_ATTACK_ANIMATION_DUR;
+      if (axeElapsed < AXE_ATTACK_DURATIONS[0] / 1000) return;
+      const frame = getTimedAnimationFrame(
+        AXE_ATTACK_FRAMES, AXE_ATTACK_DURATIONS, axeElapsed, false);
+      mask = getAxeAttackMask(AXE_ATTACK_FRAMES.indexOf(frame));
+    } else {
+      mask = HIT_MASKS[animFrame()];
+    }
     if (!mask) return;
     const facingAngle = p.facing < 0 ? Math.PI : 0;
     const aimOffset = p.attackAngle - facingAngle;
@@ -2556,8 +3211,12 @@
       let hit = false;
       for (const pt of mask) {
         const localX = p.facing < 0 ? -pt.x : pt.x;
-        const x = p.x + (p.attackUsesAim ? localX * cos - pt.y * sin : p.facing * pt.x);
-        const y = p.y + (p.attackUsesAim ? localX * sin + pt.y * cos : pt.y);
+        const x = isAxeman
+          ? Math.round(p.x) + localX
+          : p.x + (p.attackUsesAim ? localX * cos - pt.y * sin : p.facing * pt.x);
+        const y = isAxeman
+          ? Math.round(p.y) + pt.y
+          : p.y + (p.attackUsesAim ? localX * sin + pt.y * cos : pt.y);
         const rr = e.r + pt.r, dx = x - ex, dy = y - ey;
         if (dx * dx + dy * dy <= rr * rr) { hit = true; break; }
       }
@@ -2567,7 +3226,9 @@
       const power = p.hitDamage;         // 1x (chém thường) .. 2x (sạc 1.75s)
       const longRange = Math.hypot(ex - p.x, ey - p.y) >= 220;
       const eagleEye = hasItem('eagle_eye') && longRange;
-      const critChance = CRITICAL_HIT_CHANCE + CHARGE_CRIT_BONUS * clamp(p.chargeRatio || 0, 0, 1) +
+      const baseCritChance = active === 'axeman'
+        ? AXEMAN_BASE_CRITICAL_CHANCE : CRITICAL_HIT_CHANCE;
+      const critChance = baseCritChance + CHARGE_CRIT_BONUS * clamp(p.chargeRatio || 0, 0, 1) +
         (eagleEye ? 0.15 : 0);
       const critical = Math.random() < critChance;
       const criticalMultiplier = CRITICAL_HIT_MULTIPLIER * (eagleEye ? 1.25 : 1);
@@ -2608,6 +3269,10 @@
         spark(ex, e.y - e.h * 0.4, '#ff6a1f', 8);
       }
       const itemEffects = applyItemHitEffects(e, damage);
+      if (active === 'axeman' && Math.random() < AXEMAN_BLEED_CHANCE) {
+        applyBleed(e, damage);
+        itemEffects.bleed = true;
+      }
       if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
       sendEnemyHit(e, damage, 'sword', critical, itemEffects);
       e.flash = .18;
@@ -2625,13 +3290,20 @@
   function updateArrows(dt) {
     for (let i = arrows.length - 1; i >= 0; i--) {
       const ar = arrows[i];
+      if (ar.kind === 'mage' && ar.launchHold > 0) {
+        ar.launchHold = Math.max(0, ar.launchHold - dt);
+        continue;
+      }
+      if (ar.kind === 'mage') ar.age = (ar.age || 0) + dt;
       const step = ar.speed * dt;
       ar.x += ar.dx * step; ar.y += ar.dy * step;
       ar.travelled += step;
       if (ar.travelled >= ar.range) {
-        // Hết đà mà không trúng quái: cắm xuống đất, mất đầu mũi tên, rồi mờ dần.
-        stuckArrows.push({ x: ar.x, y: ar.y, angle: ar.angle, life: STUCK_ARROW_LIFE,
-          depth: 0, ground: true, enemy: null, ox: 0, oy: 0 });
+        if (ar.kind !== 'mage') {
+          // Hết đà mà không trúng quái: cắm xuống đất, mất đầu mũi tên, rồi mờ dần.
+          stuckArrows.push({ x: ar.x, y: ar.y, angle: ar.angle, life: STUCK_ARROW_LIFE,
+            depth: 0, ground: true, enemy: null, ox: 0, oy: 0 });
+        }
         arrows.splice(i, 1); continue;
       }
       for (const e of enemies) {
@@ -2648,7 +3320,8 @@
           (eagleEye ? 0.15 : 0);
         const critical = Math.random() < critChance;
         const criticalMultiplier = CRITICAL_HIT_MULTIPLIER * (eagleEye ? 1.25 : 1);
-        const damage = ar.damage * getItemDamageMultiplier(e) * (critical ? criticalMultiplier : 1);
+        const baseDamage = ar.kind === 'mage' ? MAGE_BASE_DAMAGE : ar.damage;
+        const damage = baseDamage * getItemDamageMultiplier(e) * (critical ? criticalMultiplier : 1);
         e.hp -= damage;
         e.lastHitDamage = damage;
         e.lastHitCritical = critical;
@@ -2688,10 +3361,19 @@
         if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
         sendEnemyHit(e, damage, 'arrow', critical, itemEffects);
         e.kx += ar.dx * 200; e.ky += ar.dy * 200 - 40;
+        if (ar.kind === 'mage') {
+          applyMageSplashDamage(ar.x, ar.y, e, damage);
+          mageImpactFx.push({
+            x: ar.x, y: ar.y, age: 0,
+            life: MAGE_EXPLOSION_DURATION, maxLife: MAGE_EXPLOSION_DURATION,
+          });
+        }
         spark(ex, ey, '#ffe9a8', 8); ring(ex, ey);
         if (!stageEnding && stageEndDelay <= 0 && !stageSummary) shake = Math.max(shake, 3);
         const willPierce = (ar.pierceChance || 0) > 0 && Math.random() < ar.pierceChance && (ar.pierced || 0) < 1;
-        if (!willPierce) {
+        if (ar.kind === 'mage') {
+          // Energy orbs burst on impact and do not stick to enemies.
+        } else if (!willPierce) {
           // Càng căng thì cắm càng sâu (tối đa 2,75/4 chiều dài tên), vẫn tính từ mép thân phía tên tới.
           const dep = clamp(ar.stickDepth || STICK_MIN, 1, e.r * 2 - 4);
           const sx = ar.dx >= 0 ? e.x - e.r + dep : e.x + e.r - dep;
@@ -2762,9 +3444,16 @@
       }
     }
   }
+  function updateMageImpactFx(dt) {
+    for (let i = mageImpactFx.length - 1; i >= 0; i--) {
+      mageImpactFx[i].age += dt;
+      mageImpactFx[i].life -= dt;
+      if (mageImpactFx[i].life <= 0) mageImpactFx.splice(i, 1);
+    }
+  }
 
   /* ---------------- update ---------------- */
-  // State machine chung — giữ nguyên hành vi kiếm sĩ, thêm nhánh bắn cung.
+  // State machine chung: giữ hành vi kiếm/cung, thêm pháp sư bắn không tích lực.
   function updateHero(o, dt, wantAttack, wantDash, ix, iy, movementStrength = 1) {
     if (stageClearing && playerHealth <= 0) {
       o.state = 'idle'; o.t = 0; o.vx = o.vy = 0;
@@ -2809,18 +3498,36 @@
       o.x += o.dx * DASH_SPEED * dt; o.y += o.dy * DASH_SPEED * dt;
       o.t += dt;
       if (++ghostTick % GHOST_EVERY === 0) {
-        ghosts.push({ x: o.x, y: o.y, facing: o.facing, archer, life: GHOST_LIFE });
+        ghosts.push({
+          x: o.x, y: o.y, facing: o.facing, archer,
+          mage: active === 'mage', life: GHOST_LIFE,
+        });
         if (ghosts.length > GHOST_MAX) ghosts.shift();
       }
       if (o.t >= DASH_TIME) setStateFor(o, 'idle');
     } else if (o.state === 'attack') {
-      o.t += dt;
-      if (archer) {
+      o.t += dt * (active === 'mage' && !archer ? MAGE_STAFF_ATTACK_SPEED : 1);
+      if (active === 'mage' && !archer) {
+        if (!o.mageShotFired && o.t >= MAGE_STAFF_SHOT_AT) {
+          o.t = MAGE_STAFF_SHOT_AT;
+          o.mageLaunchHold = MAGE_PROJECTILE_LAUNCH_HOLD;
+          fireMageOrb();
+        } else if (o.mageShotFired) {
+          if (o.mageLaunchHold > 0) {
+            o.t = MAGE_STAFF_SHOT_AT;
+            o.mageLaunchHold = Math.max(0, o.mageLaunchHold - dt);
+          } else if (o.t >= MAGE_STAFF_ATTACK_ANIMATION_DUR) {
+            setStateFor(o, 'idle');
+          }
+        }
+      } else if (archer) {
         if (!o.shotFired && o.t >= ARROW_FIRE_AT) fireArrow();
       } else tryAttackHits();
-      const dur = archer ? ARCHER_ATTACK_DUR : ATTACK_DUR;
-      // Bắn xong thì chạy ngược animation đưa cung về sau lưng, rồi mới về idle.
-      if (o.t >= dur) setStateFor(o, archer ? 'stow' : 'idle');
+      if (!(active === 'mage' && !archer)) {
+        const dur = archer ? ARCHER_ATTACK_DUR : ATTACK_DUR;
+        // Bắn xong thì chạy ngược animation đưa cung về sau lưng, rồi mới về idle.
+        if (o.t >= dur) setStateFor(o, archer ? 'stow' : 'idle');
+      }
     } else if (archer && o.state === 'stow') {
       o.t += dt;
       if (o.t >= STOW_DUR) setStateFor(o, 'idle');
@@ -2844,6 +3551,21 @@
 
   // Cung thủ xoay 360° theo chuột; kiếm sĩ vẫn chỉ lật trái/phải như cũ.
   function updateAim() {
+    if (active === 'mage') {
+      let dx, dy;
+      if (touchAimActive) {
+        dx = touchAimX; dy = touchAimY;
+      } else {
+        if (mouseX === null || mouseY === null) return;
+        const wx = mouseX / zoom + cam.x, wy = mouseY / zoom + cam.y;
+        dx = wx - p.x; dy = wy - (p.y - 78);
+      }
+      if (Math.hypot(dx, dy) < 8) return;
+      p.aimAngle = Math.atan2(dy, dx);
+      if (Math.cos(p.aimAngle) > 0.15) p.facing = 1;
+      else if (Math.cos(p.aimAngle) < -0.15) p.facing = -1;
+      return;
+    }
     if (active !== 'archer') return;
     let dx, dy;
     if (touchAimActive) {
@@ -2913,6 +3635,7 @@
       return;
     }
     updateDamageNumbers(dt);
+    updateLightningBolts(dt);
     playerInvulnerability = Math.max(0, playerInvulnerability - dt);
     updateSurvivalItems(dt);
     updatePoison(dt);
@@ -2944,7 +3667,8 @@
     const ix = clamp(keyX + moveStick.x, -1, 1);
     const iy = clamp(keyY + moveStick.y, -1, 1);
     const movementStrength = keyX || keyY ? 1 : moveStick.strength;
-    if (active === 'swordsman' && (keyX || keyY) && !aimStick.engaged) p.aimAngle = null;
+    if ((active === 'swordsman' || active === 'axeman') &&
+        (keyX || keyY) && !aimStick.engaged) p.aimAngle = null;
     tickCount++;
     updateAim();
     const o = hero();
@@ -3031,12 +3755,14 @@
     }
     updateArrows(dt);
     updateStuckArrows(dt);
+    updateMageImpactFx(dt);
     updateChestAndCoins(dt);
     updateCoinDropFx(dt);
     updateSpawnBeams(dt);
     updateCritExplosions(dt);
     updateFireAuras(dt);
     try { updateWorldDrops(dt); } catch (e) { console.error('updateWorldDrops error', e); }
+    updateMerchantInteraction();
     updateStageProgress(dt);
     if (stageClearing && !stageSummary && stageEndDelay <= 0) {
       const livingPlayers = getPlayerTargets().filter(target => target.health > 0).length;
@@ -3055,8 +3781,17 @@
     zoom += (targetZoom - zoom) * Math.min(1, dt * 12);
     seeW = VIEW_W / zoom; seeH = VIEW_H / zoom;
 
-    const tx = clamp(o.x - seeW / 2, 0, WORLD_W - seeW);
-    const ty = clamp(o.y + BODY_CY - seeH / 2, 0, WORLD_H - seeH);
+    let cameraTarget = o;
+    if (stageClearing && playerHealth <= 0) {
+      const living = getSpectators();
+      if (!living.some(target => target.id === spectatorTargetId)) {
+        spectatorTargetId = living.length ? living[0].id : null;
+      }
+      const target = living.find(entry => entry.id === spectatorTargetId);
+      if (target) cameraTarget = target;
+    }
+    const tx = clamp(cameraTarget.x - seeW / 2, 0, WORLD_W - seeW);
+    const ty = clamp(cameraTarget.y + BODY_CY - seeH / 2, 0, WORLD_H - seeH);
     cam.x += (tx - cam.x) * Math.min(1, dt * 8);
     cam.y += (ty - cam.y) * Math.min(1, dt * 8);
     shake = Math.max(0, shake - dt * 22);
@@ -3090,7 +3825,8 @@
     return c;
   }
 
-  function addCharacterDissolve({ x, y, facing, manifest, frameDir, weaponDir, order, palette, bowRotation = 0 }) {
+  function addCharacterDissolve({ x, y, facing, manifest, frameDir, weaponDir, order,
+    palette, bowRotation = 0, mage = false, axeman = false }) {
     const { crop, anchor } = manifest;
     const sprite = makeCanvas(crop.w * SCALE * 2, crop.h * SCALE);
     const g = sprite.getContext('2d');
@@ -3098,7 +3834,7 @@
     const body = bodySprite(frameDir, order, manifest, palette);
     const drawWeapon = () => {
       const weapon = IMG[weaponDir + '/weapon'];
-      if (!weapon || !weapon.complete || !weapon.naturalWidth) return;
+      if (mage || axeman || !weapon || !weapon.complete || !weapon.naturalWidth) return;
       g.save();
       if (manifest === A) {
         g.translate(BOW_PIVOT_X, BOW_PIVOT_Y);
@@ -3111,9 +3847,18 @@
     };
     g.translate(crop.w * SCALE, anchor.y * SCALE);
     g.scale(facing < 0 ? -1 : 1, 1);
+    if (axeman && AXE_IDLE_IMG.complete && AXE_IDLE_IMG.naturalWidth) {
+      g.drawImage(AXE_IDLE_IMG,
+        bx + AXE_BACK_X * SCALE, by + AXE_BACK_Y * SCALE,
+        AXE_SIZE * SCALE, AXE_SIZE * SCALE);
+    }
     if (order[0] === 'weapon') drawWeapon();
     g.drawImage(body, bx, by);
     if (order[0] !== 'weapon') drawWeapon();
+    if (mage && MAGE_STAFF_IMG.complete && MAGE_STAFF_IMG.naturalWidth) {
+      g.drawImage(MAGE_STAFF_IMG, bx + MAGE_STAFF_X * SCALE, by + MAGE_STAFF_Y * SCALE,
+        MAGE_STAFF_SIZE * SCALE, MAGE_STAFF_SIZE * SCALE);
+    }
 
     const pixels = g.getImageData(0, 0, sprite.width, sprite.height).data;
     const blocks = [];
@@ -3140,8 +3885,11 @@
 
   function addLocalPlayerDissolve(player) {
     const isArcher = player === a;
+    const isMage = player === p && active === 'mage';
+    const isAxeman = player === p && active === 'axeman';
     const manifest = isArcher ? A : M;
-    const frameDir = isArcher ? archerAnimFrame() : animFrame();
+    const frameDir = isArcher ? archerAnimFrame()
+      : isMage && player.state === 'attack' ? MAGE_BODY_FRAME : animFrame();
     const weaponDir = isArcher
       ? (a.state === 'attack' || a.state === 'charge' || a.state === 'stow' ? frameDir : A.restWeapon)
       : (p.state === 'attack' || p.state === 'charge' ? frameDir : REST_WEAPON);
@@ -3151,6 +3899,8 @@
       frameDir, weaponDir, order,
       palette: window.SPRITE_APPEARANCE ? window.SPRITE_APPEARANCE.getPalette() : null,
       bowRotation: isArcher ? archerBowRot() : 0,
+      mage: isMage,
+      axeman: isAxeman,
     });
   }
 
@@ -3164,7 +3914,7 @@
     const ux = dx / dist, uy = dy / dist;
     e.aimDx = ux; e.aimDy = uy;
     e.facing = dx >= 0 ? 1 : -1;
-    const speed = 980;
+    const speed = 800;
     const range = 620;
     const damage = e.damage || 6;
     const bx = e.x + e.facing * 10;
@@ -3658,10 +4408,10 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(vx + 0.5, vy + 0.5, vw, vh);
 
-    // chest
-    if (waveChest) {
-      const cx = x + waveChest.x * MINIMAP.scaleX;
-      const cy = y + waveChest.groundY * MINIMAP.scaleY;
+    // Chests
+    for (const chest of waveChests) {
+      const cx = x + chest.x * MINIMAP.scaleX;
+      const cy = y + chest.groundY * MINIMAP.scaleY;
       ctx.fillStyle = '#ffd86a';
       ctx.fillRect(Math.round(cx) - 2, Math.round(cy) - 2, 4, 4);
     }
@@ -3852,7 +4602,7 @@
     fire_reflect_charm: {
       type: 'fire_reflect_charm',
       name: 'B\u00f9a Ph\u1ea3n H\u1ecfa',
-      rarity: 'legendary',
+      rarity: 'epic',
       desc: 'C\u1ea7n trang b\u1ecb m\u1edbi c\u00f3 hi\u1ec7u l\u1ef1c. Khi nh\u1eadn s\u00e1t th\u01b0\u01a1ng c\u00f3 15% t\u1ec9 l\u1ec7 ph\u00f3ng m\u1ed9t v\u00f2ng l\u1eeda xung quanh, g\u00e2y s\u00e1t th\u01b0\u01a1ng v\u00e0 \u0111\u1ed1t qu\u00e1i g\u1ea7n \u0111\u00f3.',
       frames: FIRE_REFLECT_CHARM_FRAMES,
       frameDur: 0.12,
@@ -3936,16 +4686,31 @@
     }
   }
   function rollChestLootForWave(wave) {
-    const chance = Math.min(0.35, 0.05 + Math.max(0, wave - 1) * 0.015); // 5% at wave 1, up to 35%
-    if (Math.random() > chance) return null;
+    // 35% on wave 1, increasing by 5 percentage points per wave up to 75%.
+    const chance = Math.min(0.75, 0.35 + Math.max(0, wave - 1) * 0.05);
+    if (Math.random() >= chance) return null;
+    return rollChestItemType();
+  }
+  function rollChestItemType() {
     const pool = Object.keys(ITEM_DEFS);
-    const total = pool.reduce((sum, t) => sum + itemDropWeight(t), 0) || 1;
+    const total = pool.reduce((sum, type) => sum + itemDropWeight(type), 0) || 1;
     let roll = Math.random() * total;
-    for (const t of pool) {
-      roll -= itemDropWeight(t);
-      if (roll <= 0) return t;
+    for (const type of pool) {
+      roll -= itemDropWeight(type);
+      if (roll <= 0) return type;
     }
     return pool[pool.length - 1] || null;
+  }
+  function merchantItemPrice(type) {
+    const rarity = ITEM_DEFS[type] && ITEM_DEFS[type].rarity;
+    return ({
+      common: 55,
+      uncommon: 90,
+      rare: 145,
+      epic: 230,
+      legendary: 360,
+      mythic: 520,
+    })[rarity] || 55;
   }
 
   const inventory = { equip: Array(6).fill(null), bag: Array(32).fill(null) };
@@ -3990,6 +4755,51 @@
     sendEnemyHit(enemy, damage, 'item-proc', false);
     if (enemy.hp <= 0) killEnemy(enemy, enemy.x, enemy.y - enemy.h * 0.45, '#8fe8ff');
   }
+  function addLightningBolt(from, to) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const segments = clamp(Math.ceil(distance / 28), 4, 12);
+    const normalX = -dy / distance;
+    const normalY = dx / distance;
+    const points = [{ x: from.x, y: from.y }];
+    for (let i = 1; i < segments; i++) {
+      const progress = i / segments;
+      const jitter = rnd(-1, 1) * Math.min(18, distance * 0.12) *
+        Math.sin(progress * Math.PI);
+      points.push({
+        x: from.x + dx * progress + normalX * jitter,
+        y: from.y + dy * progress + normalY * jitter,
+      });
+    }
+    points.push({ x: to.x, y: to.y });
+    lightningBolts.push({ points, life: 0, maxLife: 0.24 });
+  }
+  function drawLightningBolts() {
+    if (!lightningBolts.length) return;
+    ctx.save();
+    ctx.lineJoin = 'bevel';
+    ctx.lineCap = 'square';
+    for (const bolt of lightningBolts) {
+      const alpha = Math.max(0, 1 - bolt.life / bolt.maxLife);
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(bolt.points[0].x, bolt.points[0].y);
+      for (let i = 1; i < bolt.points.length; i++) {
+        ctx.lineTo(bolt.points[i].x, bolt.points[i].y);
+      }
+      ctx.shadowColor = '#54cfff';
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = '#54cfff';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = '#e9fcff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   function triggerStormChain(enemy, damage) {
     const struck = new Set([enemy]);
     let origin = enemy;
@@ -4005,6 +4815,7 @@
       }
       if (!nearest) break;
       struck.add(nearest);
+      addLightningBolt(origin, nearest);
       damageFromItemProc(nearest, damage * 0.6);
       origin = nearest;
     }
@@ -4034,7 +4845,7 @@
     }
     return effects;
   }
-  function applyRemoteItemHitEffects(enemy, damage, effects) {
+  function applyRemoteItemHitEffects(enemy, damage, effects, attackerHero) {
     if (!effects || typeof effects !== 'object') return;
     if (effects.frost === true) enemy.freezeT = Math.max(enemy.freezeT || 0, 2.5);
     if (effects.poison === true) {
@@ -4043,6 +4854,20 @@
       enemy.poisonDmg = Math.max(enemy.poisonDmg || 0, damage * 0.2);
       enemy.poisonTick = Math.min(enemy.poisonTick || 1, 1);
     }
+    if (attackerHero === 'axeman' && effects.bleed === true) applyBleed(enemy, damage);
+  }
+  function applyBleed(enemy, sourceDamage) {
+    if (!enemy || enemy.dead) return;
+    const wasBleeding = (enemy.bleedT || 0) > 0;
+    enemy.bleedT = AXEMAN_BLEED_DURATION;
+    enemy.bleedTick = wasBleeding
+      ? Math.min(enemy.bleedTick || AXEMAN_BLEED_INTERVAL, AXEMAN_BLEED_INTERVAL)
+      : AXEMAN_BLEED_INTERVAL;
+    if (!wasBleeding) {
+      enemy.bleedDmg = Math.max(0.2, (sourceDamage || 0) * AXEMAN_BLEED_DAMAGE_RATIO);
+    }
+    enemy.flash = Math.max(enemy.flash || 0, 0.12);
+    spark(enemy.x, enemy.y - enemy.h * 0.45, '#d94a64', 5);
   }
   function applyBurn(enemy, sourceDamage) {
     if (!enemy || enemy.dead) return;
@@ -4174,7 +4999,7 @@
       t: 0,
       bob: Math.random() * Math.PI * 2,
       groundY: gy,
-      ownerId: null,
+      ownerId: typeof opts.ownerId === 'string' ? opts.ownerId : null,
       pickupDelay: Number.isFinite(opts.pickupDelay) ? opts.pickupDelay : 1.0,
     };
   }
@@ -4208,7 +5033,8 @@
       d.x = clamp(d.x, BOUND.x0, BOUND.x1);
       d.y = Math.min(d.y, gy);
       // pickup: wait 1s after drop so player doesn't instantly re-pick
-      if (d.t > (Number.isFinite(d.pickupDelay) ? d.pickupDelay : 1.0)) {
+      if ((!d.ownerId || d.ownerId === localPlayerId()) &&
+          d.t > (Number.isFinite(d.pickupDelay) ? d.pickupDelay : 1.0)) {
         const pickupR = 58;
         const dx = h.x - d.x;
         const dyBody = (h.y - 24) - d.y;
@@ -4241,7 +5067,7 @@
   }
   function drawCritExplosions() {
     for (const fx of critExplosions) {
-      const frames = CRIT_EXPLOSION_FRAMES.filter(img => img && img.complete && img.naturalWidth);
+      const frames = getReadyFrames(CRIT_EXPLOSION_FRAMES);
       if (!frames.length) continue;
       const idx = Math.min(frames.length - 1, Math.floor((fx.t / fx.life) * frames.length));
       const img = frames[idx];
@@ -4263,7 +5089,7 @@
   }
   function drawFireAuras() {
     for (const fx of fireAuras) {
-      const frames = FIRE_AURA_FRAMES.filter(img => img && img.complete && img.naturalWidth);
+      const frames = getReadyFrames(FIRE_AURA_FRAMES);
       if (!frames.length) continue;
       const p = clamp(fx.t / Math.max(0.001, fx.life), 0, 1);
       const idx = Math.min(frames.length - 1, Math.floor(p * frames.length));
@@ -4279,13 +5105,15 @@
 
   function drawPlayerShieldEffect() {
     if (playerShield <= 0 || (stageClearing && playerHealth <= 0)) return;
-    const frames = SHIELD_FX_FRAMES.filter(img => img && img.complete && img.naturalWidth);
+    const frames = getReadyFrames(SHIELD_FX_FRAMES);
     if (!frames.length) return;
     const player = hero();
+    const manifest = active === 'archer' ? A : M;
     const img = frames[Math.floor(performance.now() / 110) % frames.length];
-    const size = Math.max(PLAYER_H * 1.8, 92);
+    const size = Math.max(manifest.crop.w, manifest.crop.h) * SCALE;
     const x = Math.round(player.x - size / 2);
-    const y = Math.round(player.y - PLAYER_H * 0.5 - size / 2);
+    const centerY = player.y + (manifest.crop.h / 2 - manifest.anchor.y) * SCALE;
+    const y = Math.round(centerY - size / 2);
     ctx.save();
     ctx.globalAlpha = 0.88;
     ctx.imageSmoothingEnabled = false;
@@ -4383,7 +5211,7 @@
       drawPixelEllipseFilled(x, y + 10, 10, 10);
 
       // Icon (full opacity)
-      const frames = (def.frames || []).filter(img => img && img.complete && img.naturalWidth);
+      const frames = getReadyFrames(def.frames);
       if (frames.length) {
         ctx.globalAlpha = 1;
         drawItemIcon({ type: d.type }, Math.round(d.x - 36), Math.round(d.y - 72 + bob), 72, 72, 1, 0);
@@ -4414,6 +5242,16 @@
         ['LO\u1ea0I', 'Cung th\u1ee7'],
         ['N\u1ed8I T\u1ea0I', 'Gi\u1eef l\u00e2u c\u00e0ng m\u1ea1nh'],
         ['K\u1ef8 N\u0102NG', 'B\u1eafn t\u00ean / gi\u1eef chu\u1ed9t'],
+      ]
+      : active === 'mage'
+      ? [
+        ['HP', `${Math.max(0, Math.ceil(playerHealth))}/${PLAYER_MAX_HEALTH}`],
+        ['S\u00c1T TH\u01af\u01a0NG', `${MAGE_BASE_DAMAGE} (ph\u00e9p)`],
+        ['T\u1ed0C \u0110\u1ed8', `${SPEED}`],
+        ['T\u1ea6M B\u1eaeN', `${MAGE_PROJECTILE_RANGE}`],
+        ['LO\u1ea0I', 'Ph\u00e1p s\u01b0'],
+        ['N\u1ed8I T\u1ea0I', 'M\u1ed7i \u0111\u00f2n kh\u00f4ng t\u00edch l\u1ef1c'],
+        ['K\u1ef8 N\u0102NG', 'B\u1eafn c\u1ea7u n\u0103ng l\u01b0\u1ee3ng'],
       ]
       : [
         ['HP', `${Math.max(0, Math.ceil(playerHealth))}/${PLAYER_MAX_HEALTH}`],
@@ -4801,6 +5639,55 @@
   function drawSprite(x, y, facing, dir, weaponDir, bob, alpha) {
     drawHeroSprite(p, x, y, facing, dir, weaponDir, LAYER_ORDER, bob, alpha, M);
   }
+  function drawMageSprite(player, x, y, facing, dir, alpha = 1, palette = null, bob = 0) {
+    const { crop, anchor } = M;
+    const bx = -anchor.x * SCALE, by = -anchor.y * SCALE;
+    const attacking = player.state === 'attack' || player.mode === 'attack';
+    const attackElapsed = player.state === 'attack' ? player.t : player.mageAttackT || 0;
+    const staff = attacking
+      ? getTimedAnimationFrame(MAGE_STAFF_ATTACK_FRAMES, MAGE_STAFF_ATTACK_DURATIONS, attackElapsed, false)
+      : MAGE_STAFF_IMG;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(facing < 0 ? -1 : 1, 1);
+    const bodyFrame = attacking ? MAGE_BODY_FRAME : dir;
+    ctx.drawImage(bodySprite(bodyFrame, LAYER_ORDER, M, palette), bx, by + bob);
+    if (staff && staff.complete && staff.naturalWidth) {
+      ctx.drawImage(staff, bx + MAGE_STAFF_X * SCALE, by + MAGE_STAFF_Y * SCALE,
+        MAGE_STAFF_SIZE * SCALE, MAGE_STAFF_SIZE * SCALE);
+    }
+    ctx.restore();
+  }
+  function drawAxemanSprite(player, x, y, facing, dir, alpha = 1, palette = null, bob = 0) {
+    const { crop, anchor } = M;
+    const bx = -anchor.x * SCALE, by = -anchor.y * SCALE;
+    const attacking = player.state === 'attack' || player.action === 'attack';
+    const body = bodySprite(dir, AXEMAN_BODY_ORDER, M, palette);
+    const attackElapsed = Number.isFinite(player.t) ? player.t : player.attackT || 0;
+    const attackFrame = attacking
+      ? getTimedAnimationFrame(AXE_ATTACK_FRAMES, AXE_ATTACK_DURATIONS,
+        clamp(attackElapsed / ATTACK_DUR, 0, 1) * AXE_ATTACK_ANIMATION_DUR, false)
+      : null;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.scale(facing < 0 ? -1 : 1, 1);
+    if (!attacking && AXE_IDLE_IMG.complete && AXE_IDLE_IMG.naturalWidth) {
+      ctx.drawImage(AXE_IDLE_IMG,
+        bx + AXE_BACK_X * SCALE, by + AXE_BACK_Y * SCALE,
+        AXE_SIZE * SCALE, AXE_SIZE * SCALE);
+    }
+    ctx.drawImage(body, bx, by + bob, crop.w * SCALE, crop.h * SCALE);
+    if (attackFrame && attackFrame.complete && attackFrame.naturalWidth) {
+      const attackOffset = (crop.w - AXE_ATTACK_SIZE) * SCALE / 2;
+      ctx.drawImage(attackFrame, bx + attackOffset + AXE_ATTACK_FORWARD_X * SCALE,
+        by + bob + attackOffset + AXE_ATTACK_OFFSET_Y * SCALE,
+        AXE_ATTACK_SIZE * SCALE, AXE_ATTACK_SIZE * SCALE);
+    }
+    ctx.restore();
+  }
 
   function drawRemoteArcher(remote) {
     const action = remote.action || remote.mode;
@@ -4834,6 +5721,29 @@
     if (order[0] === 'weapon') ctx.drawImage(body, bx, by);
     ctx.restore();
   }
+  function drawRemoteMage(remote) {
+    const animation = remote.mode === 'dash' ? M.anims.dash
+      : remote.mode === 'walk' ? M.anims.walk
+        : remote.mode === 'attack' ? M.anims.attack : M.anims.idle;
+    const frameIndex = remote.mode === 'attack'
+      ? Math.min(animation.frames.length - 1,
+        Math.floor((remote.mageAttackT || 0) * M.anims.attack.fps))
+      : Math.floor(performance.now() / (remote.mode === 'walk' ? 120 : 520)) % animation.frames.length;
+    drawMageSprite(remote, remote.x, remote.y, remote.facing,
+      animation.frames[frameIndex], 1, remote.palette);
+  }
+
+  function drawRemoteAxeman(remote) {
+    const animation = remote.mode === 'dash' ? M.anims.dash
+      : remote.mode === 'walk' ? M.anims.walk
+        : remote.mode === 'attack' ? M.anims.attack : M.anims.idle;
+    const frameIndex = remote.mode === 'attack'
+      ? clamp(Math.floor((remote.attackT || 0) * M.anims.attack.fps),
+        0, animation.frames.length - 1)
+      : Math.floor(performance.now() / (remote.mode === 'walk' ? 120 : 520)) % animation.frames.length;
+    drawAxemanSprite(remote, remote.x, remote.y, remote.facing,
+      animation.frames[frameIndex], 1, remote.palette);
+  }
 
   function addRemotePlayerDissolve(remote, manifest) {
     const action = remote.action || remote.mode;
@@ -4852,7 +5762,8 @@
       : (remote.mode === 'attack'
         ? Math.floor((performance.now() / 100) % animation.frames.length)
         : Math.floor((performance.now() / (remote.mode === 'walk' ? 120 : 520)) % animation.frames.length));
-    const frameDir = animation.frames[frameIndex];
+    const frameDir = remote.hero === 'mage' && remote.mode === 'attack'
+      ? MAGE_BODY_FRAME : animation.frames[frameIndex];
     const weaponDir = manifest === A
       ? (animated ? frameDir : A.restWeapon)
       : (remote.mode === 'attack' ? frameDir : M.restWeapon);
@@ -4862,6 +5773,8 @@
       x: remote.x, y: remote.y, facing: remote.facing, manifest,
       frameDir, weaponDir, order, palette: remote.palette,
       bowRotation: manifest === A && Number.isFinite(remote.bowRotation) ? remote.bowRotation : 0,
+      mage: remote.hero === 'mage',
+      axeman: remote.hero === 'axeman',
     });
   }
 
@@ -4890,6 +5803,28 @@
       }
       if (manifest === A) {
         drawRemoteArcher(remote);
+        ctx.save();
+        ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#f2ead8';
+        ctx.fillText(remote.name, remote.x, remote.y - 150);
+        ctx.restore();
+        continue;
+      }
+      if (remote.hero === 'mage') {
+        drawRemoteMage(remote);
+        ctx.save();
+        ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#f2ead8';
+        ctx.fillText(remote.name, remote.x, remote.y - 150);
+        ctx.restore();
+        continue;
+      }
+      if (remote.hero === 'axeman') {
+        drawRemoteAxeman(remote);
         ctx.save();
         ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
         ctx.textAlign = 'center';
@@ -4960,13 +5895,18 @@
     ctx.restore();
   }
   function drawArrows() {
-    if (!ARROW_IMG) return;
     const drawArrow = arrow => {
       if (!Number.isFinite(arrow.x) || !Number.isFinite(arrow.y) || !Number.isFinite(arrow.angle)) return;
+      const mageOrb = arrow.kind === 'mage';
+      const image = mageOrb
+        ? getTimedAnimationFrame(MAGE_ORB_FRAMES, MAGE_ORB_DURATIONS, arrow.age || 0)
+        : ARROW_IMG;
+      if (!image || !image.complete || !image.naturalWidth) return;
       ctx.save();
       ctx.translate(Math.round(arrow.x), Math.round(arrow.y));
       ctx.rotate(arrow.angle);
-      ctx.drawImage(ARROW_IMG, -ARROW_W / 2, -ARROW_H / 2, ARROW_W, ARROW_H);
+      if (mageOrb) ctx.drawImage(image, -30, -30, 60, 60);
+      else ctx.drawImage(image, -ARROW_W / 2, -ARROW_H / 2, ARROW_W, ARROW_H);
       ctx.restore();
     };
     for (const ar of arrows) {
@@ -4977,6 +5917,17 @@
       for (const remote of multiplayer.remotePlayers) {
         for (const arrow of remote.arrows || []) drawArrow(arrow);
       }
+    }
+  }
+  function drawMageImpactFx() {
+    for (const effect of mageImpactFx) {
+      const image = getTimedAnimationFrame(
+        MAGE_ORB_EXPLOSION_FRAMES, MAGE_EXPLOSION_DURATIONS, effect.age, false);
+      if (!image || !image.complete || !image.naturalWidth) continue;
+      ctx.save();
+      ctx.globalAlpha = clamp(effect.life / effect.maxLife, 0, 1);
+      ctx.drawImage(image, effect.x - 54, effect.y - 54, 108, 108);
+      ctx.restore();
     }
   }
 
@@ -5018,7 +5969,7 @@
     ctx.drawImage(s.img, ex, ey);
 
     if (e.freezeT > 0) {
-      const frames = FREEZE_FX_FRAMES.filter(img => img && img.complete && img.naturalWidth);
+      const frames = getReadyFrames(FREEZE_FX_FRAMES);
       if (frames.length) {
         const img = frames[Math.floor(performance.now() / 110) % frames.length];
         const size = Math.max(64, e.r * 2.4, e.h * 0.9);
@@ -5035,7 +5986,7 @@
 
     // Burn effect (bigger). Slime: stick marks to body like arrows.
     if ((e.burnT || 0) > 0) {
-      const frames = BURN_FX_FRAMES.filter(img => img && img.complete && img.naturalWidth);
+      const frames = getReadyFrames(BURN_FX_FRAMES);
       const bw = Math.max(64, e.r * 3.8);
       const bh = Math.max(76, e.h * 1.7);
       const bx = Math.round(e.x - bw / 2);
@@ -5277,8 +6228,8 @@
 
     // Mũi tên cắm VẼ TRƯỚC thân quái: phần nằm trong thân bị che, chỉ phần đuôi nhô ra là thấy.
     drawStuckArrows();
+    drawMerchantWorld();
     drawChestAndCoins();
-    drawWorldDrops();
     drawSpawnBeams();
     drawFireAuras();
     for (const e of enemies) drawEnemy(e);
@@ -5286,6 +6237,12 @@
       if (g.archer) {
         drawHeroSprite(a, g.x, g.y, g.facing, ARCHER_DASH_FRAME, A.restWeapon,
           LAYER_ORDER, 0, .42 * (g.life / GHOST_LIFE), A);
+      } else if (g.mage) {
+        drawMageSprite({ state: 'idle' }, g.x, g.y, g.facing,
+          M.anims.dash.frames[0], .42 * (g.life / GHOST_LIFE));
+      } else if (active === 'axeman') {
+        drawAxemanSprite({ state: 'dash' }, g.x, g.y, g.facing,
+          M.anims.dash.frames[0], .42 * (g.life / GHOST_LIFE));
       } else {
         drawSprite(g.x, g.y, g.facing, DASH_FRAME, REST_WEAPON, 0, .42 * (g.life / GHOST_LIFE));
       }
@@ -5293,6 +6250,10 @@
     if (!stageClearing || playerHealth > 0) {
       if (active === 'archer') {
         drawArcher();
+      } else if (active === 'mage') {
+        drawMageSprite(p, p.x, p.y, p.facing, animFrame());
+      } else if (active === 'axeman') {
+        drawAxemanSprite(p, p.x, p.y, p.facing, animFrame(), 1, null, swordBob());
       } else {
         const attacking = p.state === 'attack' || p.state === 'charge'; // sạc dùng kiếm frame 1
         const dir = animFrame();
@@ -5301,9 +6262,12 @@
     }
     drawPlayerShieldEffect();
     drawMultiplayerPlayers();
+    drawWorldDrops();
     for (const h of slashHits) drawSlashHit(h); // CH? slash tr?ng m?i v?, ?? l?n qu?i + player
     drawArrows();
+    drawMageImpactFx();
     drawEnemyArrows();
+    drawLightningBolts();
     drawFx();
     drawCritExplosions();
     drawDamageNumbers();
@@ -5312,20 +6276,21 @@
     if (stageClearing && playerHealth > 0) {
       const ho = hero();
       drawPlayerHpBar(ho.x, ho.y, playerHealth, PLAYER_MAX_HEALTH, 1);
-      // Charge bar under HP bar
-      barSprites();
-      const bw = 52, bh = 5;
-      const bx = Math.round(ho.x - bw / 2);
-      const by = Math.round(ho.y + 18);
-      const ratio = ho.state === 'charge' ? clamp(ho.chargeRatio, 0, 1) : 0;
-      ctx.save();
-      ctx.drawImage(BAR_BG, 0, 0, BAR_W, BAR_H, bx, by, bw, bh);
-      const fill = Math.round(bw * ratio);
-      if (fill > 0) ctx.drawImage(BAR_FG, 0, 0, Math.round(BAR_W * ratio), BAR_H, bx, by, fill, bh);
-      ctx.strokeStyle = 'rgba(242,234,216,.35)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
-      ctx.restore();
+      if (active !== 'mage') {
+        barSprites();
+        const bw = 52, bh = 5;
+        const bx = Math.round(ho.x - bw / 2);
+        const by = Math.round(ho.y + 18);
+        const ratio = ho.state === 'charge' ? clamp(ho.chargeRatio, 0, 1) : 0;
+        ctx.save();
+        ctx.drawImage(BAR_BG, 0, 0, BAR_W, BAR_H, bx, by, bw, bh);
+        const fill = Math.round(bw * ratio);
+        if (fill > 0) ctx.drawImage(BAR_FG, 0, 0, Math.round(BAR_W * ratio), BAR_H, bx, by, fill, bh);
+        ctx.strokeStyle = 'rgba(242,234,216,.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx - 0.5, by - 0.5, bw + 1, bh + 1);
+        ctx.restore();
+      }
     }
     if (stageClearing && window.MULTIPLAYER && window.MULTIPLAYER.connected) {
       for (const remote of window.MULTIPLAYER.remotePlayers) {
@@ -5336,6 +6301,7 @@
     }
 
     ctx.restore(); // h?t camera
+    drawMerchantPopup();
 
     // Stage/wave label top-center
     if (stageClearing) {
@@ -5358,10 +6324,12 @@
       ctx.fillText('GOLD ' + playerMoney, goldX, 16);
       ctx.textAlign = 'center';
 
-      if (stagePhase === 'intermission') {
+      if (stagePhase === 'intermission' || stagePhase === 'merchant') {
         ctx.font = '400 10px "Silkscreen", monospace';
         ctx.fillStyle = '#d6b46a';
-        ctx.fillText('NEXT WAVE IN ' + Math.ceil(Math.max(0, stageTransition)), VIEW_W / 2, 40);
+        ctx.fillText(stagePhase === 'merchant'
+          ? 'THƯƠNG NHÂN - TẤT CẢ NGƯỜI CHƠI CẦN SKIP'
+          : 'NEXT WAVE IN ' + Math.ceil(Math.max(0, stageTransition)), VIEW_W / 2, 40);
 
         const info = getIntermissionSkipInfo();
         const b = getSkipWaveButton();
@@ -5408,6 +6376,7 @@
       showStageSummaryNow();
     }
     drawStageSummary();
+    drawSpectatorOverlay();
   }
 
   /* ---------------- loop ---------------- */
@@ -5447,13 +6416,17 @@
             action: local.state,
             archerFrame: active === 'archer' ? archerFrameIndex() : 0,
             bowRotation: active === 'archer' ? archerBowRot() : 0,
+            mageAttackT: active === 'mage' && local.state === 'attack'
+              ? Math.max(0, local.t) : 0,
+            attackT: local.state === 'attack' ? Math.max(0, local.t) : 0,
             health: playerHealth,
             maxHealth: PLAYER_MAX_HEALTH,
             mode: local.state === 'walk' ? 'walk'
               : local.state === 'dash' ? 'dash'
                 : local.state === 'attack' || local.state === 'charge' ? 'attack' : 'idle',
             palette: window.SPRITE_APPEARANCE ? window.SPRITE_APPEARANCE.getPalette() : {},
-            arrows: arrows.slice(0, 16).map(({ id, x, y, angle }) => ({ id, x, y, angle })),
+            arrows: arrows.slice(0, 16).map(({ id, x, y, angle, kind, age }) =>
+              ({ id, x, y, angle, kind, age })),
           });
           const room = window.MULTIPLAYER.room;
           if (room && room.ownerId === window.MULTIPLAYER.playerId) {
@@ -5474,6 +6447,9 @@
               cd: enemy.cd,
               flash: enemy.flash,
               invuln: enemy.invuln,
+              bleedT: enemy.bleedT,
+              bleedTick: enemy.bleedTick,
+              bleedDmg: enemy.bleedDmg,
               kx: enemy.kx,
               ky: enemy.ky,
               hop: enemy.hop,
@@ -5487,6 +6463,27 @@
               wave: stageWave,
               phase: stagePhase,
               transition: stageTransition,
+              chests: waveChests.map(chest => ({
+                id: chest.id,
+                ownerId: chest.ownerId,
+                ownerName: chest.ownerName,
+                itemType: chest.itemType,
+                coinValue: chest.coinValue,
+                coinCount: chest.coinCount,
+                x: chest.x,
+                y: chest.y,
+                groundY: chest.groundY,
+                vx: chest.vx,
+                vy: chest.vy,
+                openT: chest.openT,
+                opened: chest.opened,
+                landed: chest.landed,
+                burstDone: chest.burstDone,
+              })),
+              merchant: stagePhase === 'merchant' && merchantPosition ? {
+                position: { ...merchantPosition },
+                stock: merchantStock.map(entry => ({ ...entry })),
+              } : null,
             } : null);
           }
         }
@@ -5548,6 +6545,46 @@
   };
 
   let started = !window.MENU_VISIBLE;
+  let gameReady = false;
+  let pendingMenuStart = null;
+
+  function startGameFromMenu(detail) {
+    const heroName = detail && detail.hero;
+    if (heroName === 'archer' || heroName === 'mage' ||
+        heroName === 'axeman' || heroName === 'swordsman') {
+      active = heroName;
+      window.SELECTED_HERO = heroName;
+    }
+    const mode = detail && detail.mode || window.SELECTED_MODE || 'STAGE CLEARING';
+    window.SELECTED_MODE = mode;
+    started = true;
+    window.MENU_VISIBLE = false;
+    startGameMode(mode);
+
+    const room = window.MULTIPLAYER && window.MULTIPLAYER.room;
+    if (room) {
+      const index = Math.max(0, room.players.findIndex(player =>
+        player.id === window.MULTIPLAYER.playerId));
+      const positions = [[-32, -24], [32, -24], [-32, 24], [32, 24]];
+      const [offsetX, offsetY] = positions[index % positions.length];
+      p.x = a.x = WORLD_W / 2 + offsetX;
+      p.y = a.y = WORLD_H / 2 + offsetY;
+      cam.x = p.x - seeW / 2;
+      cam.y = p.y + BODY_CY - seeH / 2;
+    }
+  }
+
+  window.addEventListener('menu:start', event => {
+    const detail = event && event.detail || {};
+    if (!gameReady) {
+      pendingMenuStart = detail;
+      started = true;
+      window.MENU_VISIBLE = false;
+      return;
+    }
+    startGameFromMenu(detail);
+  });
+
   function boot() {
     if (loaded < total) { requestAnimationFrame(boot); return; }
     if (failed) { ctx.fillStyle = '#ff5d73'; ctx.font = '18px Consolas, monospace'; ctx.fillText('Loi tai asset', 20, 30); return; }
@@ -5555,25 +6592,14 @@
     barSprites();
     ARROW_IMG = makeArrowSprite();
     if (window.SELECTED_HERO) { active = window.SELECTED_HERO; }
-    if (started) startGameMode(window.SELECTED_MODE || 'STAGE CLEARING');
-    window.addEventListener('menu:start', (e) => {
-      const heroName = e && e.detail && e.detail.hero;
-      if (heroName === 'archer' || heroName === 'swordsman') { active = heroName; window.SELECTED_HERO = heroName; }
-      const mode = e && e.detail && e.detail.mode || window.SELECTED_MODE || 'STAGE CLEARING';
-      window.SELECTED_MODE = mode;
-      const room = window.MULTIPLAYER && window.MULTIPLAYER.room;
-      if (room) {
-        const index = Math.max(0, room.players.findIndex(player => player.id === window.MULTIPLAYER.playerId));
-        const positions = [[-32, -24], [32, -24], [-32, 24], [32, 24]];
-        const [offsetX, offsetY] = positions[index % positions.length];
-        p.x = a.x = WORLD_W / 2 + offsetX;
-        p.y = a.y = WORLD_H / 2 + offsetY;
-        cam.x = p.x - seeW / 2;
-        cam.y = p.y + BODY_CY - seeH / 2;
-      }
-      started = true;
-      startGameMode(mode);
-    });
+    gameReady = true;
+    if (pendingMenuStart) {
+      const detail = pendingMenuStart;
+      pendingMenuStart = null;
+      startGameFromMenu(detail);
+    } else if (started) {
+      startGameMode(window.SELECTED_MODE || 'STAGE CLEARING');
+    }
     requestAnimationFrame(loop);
   }
   boot();
