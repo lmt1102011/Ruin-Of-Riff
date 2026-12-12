@@ -1201,27 +1201,27 @@
     const multiplayer = window.MULTIPLAYER;
     const room = multiplayer && multiplayer.room;
     const members = room && Array.isArray(room.players) ? room.players : [];
-    const targets = getPlayerTargets();
     const roster = members.length ? members : [{
       id: localPlayerId(),
       name: getPlayerDisplayName(localPlayerId()),
     }];
     const multiplayerReward = roster.length > 1;
+    const spawnOrigin = lastKillPos || hero();
     waveChests = roster.map((member, index) => {
       const ownerId = member.id || `player-${index + 1}`;
-      const target = targets.find(player => player.id === ownerId);
-      const baseX = target ? target.x : hero().x;
-      const baseY = target ? target.y : hero().y;
       const offset = (index - (roster.length - 1) / 2) * 42;
-      const groundY = clamp(baseY, BOUND.y0 + 24, BOUND.y1 - 10);
+      const itemType = multiplayerReward
+        ? rollChestItemType()
+        : rollChestLootForWave(stageWave);
+      const groundY = clamp(spawnOrigin.y, BOUND.y0 + 24, BOUND.y1 - 10);
       return {
         id: `${stageWave}:${ownerId}`,
         ownerId,
         ownerName: getPlayerDisplayName(ownerId, member.name),
-        itemType: multiplayerReward ? rollChestItemType() : rollChestLootForWave(stageWave),
+        itemType,
         coinValue: 18 + stageWave * 10,
         coinCount: 9 + Math.min(6, stageWave),
-        x: clamp(baseX + offset, BOUND.x0 + 30, BOUND.x1 - 30),
+        x: clamp(spawnOrigin.x + offset, BOUND.x0 + 30, BOUND.x1 - 30),
         y: groundY - 40,
         vx: 0,
         vy: -360,
