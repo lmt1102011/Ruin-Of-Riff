@@ -8,7 +8,7 @@
   // --- Fullscreen: browsers require a user gesture and may reject the initial request. ---
   const fullscreenGate = document.createElement('div');
   fullscreenGate.id = 'fullscreen-gate';
-  fullscreenGate.innerHTML = '<div class="fullscreen-gate__panel"><p>Nhấn để chơi toàn màn hình</p><button type="button">BẬT TOÀN MÀN HÌNH</button><small>Nếu trình duyệt không hỗ trợ, nhấn F11.</small></div>';
+  fullscreenGate.innerHTML = '<div class="fullscreen-gate__panel"><p>Nh\u1EA5n \u0111\u1EC3 ch\u01A1i to\u00E0n m\u00E0n h\u00ECnh</p><button type="button">B\u1EACT TO\u00C0N M\u00C0N H\u00CCNH</button><small>N\u1EBFu tr\u00ECnh duy\u1EC7t kh\u00F4ng h\u1ED7 tr\u1EE3, nh\u1EA5n F11.</small></div>';
   document.body.appendChild(fullscreenGate);
   const fullscreenButton = fullscreenGate.querySelector('button');
   let fullscreenRequest = null;
@@ -1379,7 +1379,7 @@
       ctx.textAlign = 'center';
       ctx.fillStyle = row.empty ? C.dim : C.gold;
       ctx.font = F.xs;
-      ctx.fillText(row.empty ? '+' : row.invited ? '?' :
+      ctx.fillText(row.empty ? '+' : row.invited ? '\u2026' :
         heroInitial(row.hero), x + 30, ry + 27);
       ctx.textAlign = 'left';
       ctx.fillStyle = row.empty ? C.muted : C.text;
@@ -1408,7 +1408,7 @@
       } else if (row.invited) {
         ctx.fillStyle = C.muted;
         ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
-        ctx.fillText('CH?', x + w - 14, ry + 27);
+        ctx.fillText('M\u1EDCI', x + w - 14, ry + 27);
       } else if (row.invited) {
         ctx.textAlign = 'right';
         ctx.fillStyle = C.muted;
@@ -1429,7 +1429,7 @@
       ctx.fillStyle = hot ? C.text : C.muted;
       ctx.font = '700 9px "Segoe UI", Tahoma, Arial, sans-serif';
       const shortRoomCode = room && room.code ? room.code.slice(0, 6).toUpperCase() : '';
-      ctx.fillText(roomAction === 'join' ? 'VÀO PHÒNG' : 'MÃ: ' + shortRoomCode, roomBtn.x + roomBtn.w / 2, roomBtn.y + 13, roomBtn.w - 6);
+      ctx.fillText(roomAction === 'join' ? 'V\u00C0O PH\u00D2NG' : 'M\u00E3: ' + shortRoomCode, roomBtn.x + roomBtn.w / 2, roomBtn.y + 13, roomBtn.w - 6);
     }
     ctx.textAlign = 'left';
   }
