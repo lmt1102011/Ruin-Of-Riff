@@ -4,6 +4,7 @@
   const canvas = document.getElementById(overlay ? 'menu' : 'game');
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
+  const APP_VERSION = 'v' + (document.documentElement.dataset.appVersion || '1.0.0');
 
   // --- Fullscreen: browsers require a user gesture and may reject the initial request. ---
   const fullscreenGate = document.createElement('div');
@@ -15,12 +16,14 @@
   let wasFullscreen = false;
   const isTouchDevice = navigator.maxTouchPoints > 0 ||
     window.matchMedia('(pointer: coarse)').matches;
+  const isAndroidDevice = /Android/i.test(navigator.userAgent || '');
   const isStandalonePwa = !!(window.__PWA_STANDALONE__ ||
     window.matchMedia('(display-mode: standalone)').matches ||
     window.navigator.standalone === true);
   const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || isTouchDevice;
   if (isTouchDevice) document.documentElement.classList.add('touch-device');
+  if (isAndroidDevice) document.documentElement.classList.add('android-device');
   if (isStandalonePwa) document.documentElement.classList.add('pwa-standalone');
   if (isMobileDevice) document.documentElement.classList.add('mobile-device');
   window.__PWA_STANDALONE__ = isStandalonePwa;
@@ -133,7 +136,11 @@
     }
   }
   async function requestLandscape() {
-    const fullscreen = await ensureFullscreen(!isTouchDevice);
+    if (isStandalonePwa && !isAndroidDevice) {
+      await lockLandscape();
+      return;
+    }
+    const fullscreen = await ensureFullscreen(!isTouchDevice || isAndroidDevice);
     if (fullscreen) await lockLandscape();
     else {
       // iPhone Safari fallback: no real fullscreen API, but still try orientation lock + hide bars.
@@ -156,7 +163,7 @@
     }
   });
   // Auto-try on load; browsers usually block this, so fail silently then retry on first gesture.
-  if (!isStandalonePwa) ensureFullscreen(false);
+  if (!isStandalonePwa && !isTouchDevice) ensureFullscreen(false);
   const nudgeMobileViewport = () => {
     try { window.scrollTo(0, 1); } catch (_) {}
     updateSocialViewport();
@@ -516,23 +523,18 @@
 
   function canvasViewport() {
     const rect = canvas.getBoundingClientRect();
-    const scale = Math.max(rect.width / W, rect.height / H);
-    if (!scale) return { rect, scale: 1, offsetX: 0, offsetY: 0, right: W, bottom: H };
-    const visibleWidth = rect.width / scale;
-    const visibleHeight = rect.height / scale;
-    const offsetX = (W - visibleWidth) / 2;
-    const offsetY = (H - visibleHeight) / 2;
+    const scaleX = rect.width / W;
+    const scaleY = rect.height / H;
+    if (!scaleX || !scaleY) return { rect, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, right: W, bottom: H };
     return {
-      rect, scale, offsetX, offsetY,
-      right: W - offsetX,
-      bottom: H - offsetY,
+      rect, scaleX, scaleY, offsetX: 0, offsetY: 0, right: W, bottom: H,
     };
   }
   const pointer = e => {
     const view = canvasViewport();
     return {
-      x: view.offsetX + (e.clientX - view.rect.left) / view.scale,
-      y: view.offsetY + (e.clientY - view.rect.top) / view.scale,
+      x: view.offsetX + (e.clientX - view.rect.left) / view.scaleX,
+      y: view.offsetY + (e.clientY - view.rect.top) / view.scaleY,
     };
   };
   const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -684,6 +686,7 @@
 
   function launchGame(modeOverride) {
     if (!running) return;
+    if (isAndroidDevice && !isStandalonePwa) requestLandscape();
     running = false;
     const requestedMode = typeof modeOverride === 'string' && modeOverride.trim()
       ? modeOverride.trim().toUpperCase() : currentMode().name;
@@ -881,31 +884,69 @@
 
   async function enterLobby() {
     let name = playerName || '';
+    let replacementName = null;
     try { name = name || localStorage.getItem('swordsman.player-name') || localStorage.getItem('sw_player_name') || ''; } catch (_) {}
-    const entered = await askSocialInput({
-      title: 'TÊN NHÂN VẬT',
-      message: 'Nhập tên để hiển thị trong sảnh.',
-      label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
-      placeholder: 'Nhập tên nhân vật',
-      initial: name || '',
-      submit: 'VÀO SẢNH',
-    });
-    if (entered === null) return; // user cancelled
-    name = entered.trim();
-    if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
-      notif = 'Tên không hợp lệ (2-16 ký tự).';
+    while (true) {
+      let onlineError = '';
+      const entered = replacementName === null
+        ? await askSocialInput({
+          title: 'TÊN NHÂN VẬT',
+          message: 'Nhập tên để hiển thị trong sảnh. Tên cần duy nhất để bạn bè có thể tìm và mời bạn.',
+          label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
+          placeholder: 'Nhập tên nhân vật',
+          initial: name || '',
+          submit: 'VÀO SẢNH',
+        })
+        : replacementName;
+      replacementName = null;
+      if (entered === null) return;
+      name = entered.trim();
+      if (!/^[\p{L}\p{N}_ -]{2,16}$/u.test(name)) {
+        notif = 'Tên không hợp lệ (2-16 ký tự).';
+        continue;
+      }
+
+      const mp = window.MULTIPLAYER;
+      if (mp && !mp.connected) {
+        notif = 'Đang kiểm tra tên và kết nối để nhận lời mời...';
+        try {
+          await mp.connect(name, selected, playerPalette());
+        } catch (error) {
+          if (error && error.code === 'name_taken') {
+            replacementName = await askSocialInput({
+              title: 'TÊN ĐÃ ĐƯỢC SỬ DỤNG',
+              message: 'Tên này đang được người khác dùng. Hãy chọn một tên khác.',
+              label: 'TÊN HIỂN THỊ (2-16 KÝ TỰ)',
+              placeholder: 'Nhập tên khác',
+              initial: name,
+              submit: 'THỬ TÊN NÀY',
+            });
+            if (replacementName === null) return;
+            continue;
+          }
+          onlineError = error && error.message ? error.message : 'Lỗi kết nối.';
+        }
+      }
+
+      playerName = mp && mp.connected ? mp.playerName : name;
+      try {
+        localStorage.setItem('swordsman.player-name', playerName);
+        localStorage.setItem('sw_player_name', playerName);
+      } catch (_) {}
+      if (mp && mp.connected) {
+        mp.setProfile(selected, playerPalette());
+        notif = 'Đang trực tuyến với tên ' + playerName + '; bạn bè có thể mời bạn.';
+      }
+      screen = 'lobby';
+      modeOpen = characterOpen = outfitOpen = false;
+      hover = press = null;
+      if (!mp || !mp.connected) {
+        notif = onlineError
+          ? `Chưa kết nối online: ${onlineError} Bạn bè chưa thể mời bạn.`
+          : 'Chào ' + playerName + '! Đang ngoại tuyến.';
+      }
       return;
     }
-    playerName = name;
-    try {
-      localStorage.setItem('swordsman.player-name', playerName);
-      localStorage.setItem('sw_player_name', playerName);
-    } catch (_) {}
-    if (window.MULTIPLAYER && window.MULTIPLAYER.connected) window.MULTIPLAYER.setProfile(selected, playerPalette());
-    screen = 'lobby';
-    modeOpen = characterOpen = outfitOpen = false;
-    hover = press = null;
-    notif = 'Chào ' + playerName + '!';
   }
 
   async function processInviteQueue() {
@@ -923,7 +964,7 @@
         });
         try {
           if (accepted) {
-            await window.MULTIPLAYER.acceptInvite(invitation.invitationId);
+            await window.MULTIPLAYER.acceptInvite(invitation.roomCode, invitation.invitationId);
             screen = 'lobby';
             notif = 'Đã vào phòng.';
             const room = window.MULTIPLAYER.room;
@@ -1998,6 +2039,13 @@
     }
     if (screen === 'title') drawTitle(t);
     else drawLobby(t);
+    ctx.save();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillStyle = 'rgba(242,234,216,.7)';
+    ctx.fillText(APP_VERSION, W - 10, H - 8);
+    ctx.restore();
   }
 
   function loop(t) {

@@ -180,7 +180,7 @@ body {
   padding: 0;
   display: block;
   overflow: hidden;
-  background: #080610;
+  background: #100c1c;
 }
 .touch-device #game, .touch-device #menu {
   position: absolute;
@@ -193,6 +193,11 @@ body {
   max-height: 100%;
   object-fit: contain;
   box-shadow: none;
+}
+.android-device #game, .android-device #menu {
+  width: calc(var(--visual-viewport-width, 100vw) - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: calc(var(--visual-viewport-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  object-fit: fill;
 }
 .touch-device #social-dialog {
   left: var(--visual-viewport-left, 0px);

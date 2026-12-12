@@ -5,6 +5,7 @@
 (() => {
   const M = window.SPRITE_MANIFEST;
   const A = window.ARCHER_MANIFEST;
+  const APP_VERSION = 'v' + (document.documentElement.dataset.appVersion || '1.0.0');
   const MAGE_BODY_FRAME = M.anims.idle.frames[0];
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -43,23 +44,18 @@
   }
   function canvasViewport() {
     const rect = canvas.getBoundingClientRect();
-    const scale = Math.max(rect.width / VIEW_W, rect.height / VIEW_H);
-    if (!scale) return { rect, scale: 1, offsetX: 0, offsetY: 0, right: VIEW_W, bottom: VIEW_H };
-    const visibleWidth = rect.width / scale;
-    const visibleHeight = rect.height / scale;
-    const offsetX = (VIEW_W - visibleWidth) / 2;
-    const offsetY = (VIEW_H - visibleHeight) / 2;
+    const scaleX = rect.width / VIEW_W;
+    const scaleY = rect.height / VIEW_H;
+    if (!scaleX || !scaleY) return { rect, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, right: VIEW_W, bottom: VIEW_H };
     return {
-      rect, scale, offsetX, offsetY,
-      right: VIEW_W - offsetX,
-      bottom: VIEW_H - offsetY,
+      rect, scaleX, scaleY, offsetX: 0, offsetY: 0, right: VIEW_W, bottom: VIEW_H,
     };
   }
   function pointerCanvasPoint(event) {
     const view = canvasViewport();
     return {
-      x: view.offsetX + (event.clientX - view.rect.left) / view.scale,
-      y: view.offsetY + (event.clientY - view.rect.top) / view.scale,
+      x: view.offsetX + (event.clientX - view.rect.left) / view.scaleX,
+      y: view.offsetY + (event.clientY - view.rect.top) / view.scaleY,
     };
   }
   const ZOOM_BASE = 0.8, ZOOM_MIN = 0.62; // zoom động, mức vừa phải khi cung đã căng
@@ -6443,6 +6439,13 @@
     }
     drawStageSummary();
     drawSpectatorOverlay();
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillStyle = 'rgba(242,234,216,.72)';
+    ctx.fillText(APP_VERSION, 12, 80);
+    ctx.restore();
   }
 
   /* ---------------- loop ---------------- */
