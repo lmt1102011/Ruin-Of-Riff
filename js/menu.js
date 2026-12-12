@@ -15,7 +15,16 @@
   let wasFullscreen = false;
   const isTouchDevice = navigator.maxTouchPoints > 0 ||
     window.matchMedia('(pointer: coarse)').matches;
+  const isStandalonePwa = !!(window.__PWA_STANDALONE__ ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true);
+  const isMobileDevice = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || isTouchDevice;
   if (isTouchDevice) document.documentElement.classList.add('touch-device');
+  if (isStandalonePwa) document.documentElement.classList.add('pwa-standalone');
+  if (isMobileDevice) document.documentElement.classList.add('mobile-device');
+  window.__PWA_STANDALONE__ = isStandalonePwa;
+  window.__IS_MOBILE_DEVICE__ = isMobileDevice;
   let landscapeLockUnavailable = false;
   const rotatePrompt = document.createElement('div');
   rotatePrompt.id = 'rotate-prompt';
@@ -90,11 +99,12 @@
       wasFullscreen = true;
       fullscreenGate.classList.remove('is-visible');
     } else if (wasFullscreen) {
-      fullscreenGate.classList.add('is-visible');
+      // In installed PWA there is no browser fullscreen to recover; don't nag.
+      if (!isStandalonePwa) fullscreenGate.classList.add('is-visible');
     }
   });
   // Auto-try on load; browsers usually block this, so fail silently then retry on first gesture.
-  ensureFullscreen(false);
+  if (!isStandalonePwa) ensureFullscreen(false);
   const nudgeMobileViewport = () => {
     try { window.scrollTo(0, 1); } catch (_) {}
     updateSocialViewport();
@@ -108,6 +118,15 @@
     }
   }, { passive: true });
   window.addEventListener('keydown', () => { if (!isFullscreen()) ensureFullscreen(false); }, { passive: true });
+
+  // Prevent mobile browser/PWA "rubber band" scroll during gameplay.
+  if (isMobileDevice) {
+    document.addEventListener('touchmove', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#social-dialog input, #social-dialog textarea')) return;
+      e.preventDefault();
+    }, { passive: false });
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+  }
 
   // --- Social dialog (name / invite / join) ---
   const socialDialog = document.createElement('div');

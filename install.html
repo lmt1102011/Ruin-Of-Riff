@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#080610">
+  <title>Swordsman - C?i ??t</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <style>
+    @font-face{font-family:"Silkscreen";src:url("assets/fonts/silkscreen-regular.ttf") format("truetype");font-weight:400;font-display:swap}
+    @font-face{font-family:"Silkscreen";src:url("assets/fonts/silkscreen-bold.ttf") format("truetype");font-weight:700;font-display:swap}
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{min-height:100%;background:#080610;color:#f2ead8;font-family:"Segoe UI",Tahoma,Arial,sans-serif}
+    body{min-height:100svh;min-height:100dvh;padding:max(20px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;overflow-x:hidden}
+    .wrap{width:min(560px,100%);display:grid;gap:16px}
+    .card{background:#101827;border:3px solid #d6b46a;outline:1px solid rgba(116,142,176,.8);outline-offset:-9px;padding:22px 20px;box-shadow:0 0 0 6px rgba(5,8,14,.9)}
+    .hero{display:grid;gap:12px;justify-items:center;text-align:center}
+    .logo{width:88px;height:88px;image-rendering:pixelated;border:2px solid #d6b46a;background:#0f0b1a;padding:6px}
+    h1{font:700 22px "Silkscreen","Segoe UI",sans-serif;letter-spacing:1px;color:#f2ead8}
+    .sub{color:#d6b46a;font-size:13px;line-height:1.7}
+    .note{color:#b9ab8f;font-size:13px;line-height:1.75;text-align:center}
+    .panel{display:none;gap:14px}
+    .panel.show{display:grid}
+    .panel h2{font:700 15px "Silkscreen","Segoe UI",sans-serif;color:#ffd36a;text-align:center}
+    .panel p{font-size:14px;line-height:1.75;color:#e8dcc2}
+    .btn{appearance:none;border:2px solid #d6b46a;background:#25334b;color:#f2ead8;font:700 15px "Segoe UI",Tahoma,Arial,sans-serif;padding:14px 18px;min-height:52px;cursor:pointer;width:100%}
+    .btn:active{transform:translateY(1px)}
+    .btn[disabled]{opacity:.55;cursor:default}
+    .btn-secondary{background:#182238}
+    .status{min-height:20px;font-size:13px;line-height:1.6;color:#b9ab8f;text-align:center}
+    .status.ok{color:#8ee28e}
+    .status.err{color:#ff9a9a}
+    .steps{display:grid;gap:12px}
+    .step{display:grid;grid-template-columns:42px 1fr;gap:12px;align-items:start;background:rgba(255,255,255,.03);border:1px solid rgba(214,180,106,.28);padding:12px}
+    .num{width:42px;height:42px;display:grid;place-items:center;border:1px solid #d6b46a;color:#ffd36a;font:700 16px "Silkscreen","Segoe UI",sans-serif;background:#182238}
+    .step strong{display:block;color:#f2ead8;margin-bottom:4px;font-size:14px}
+    .step span{display:block;color:#cfc2a5;font-size:13px;line-height:1.7}
+    .icon-row{display:inline-flex;align-items:center;gap:8px;vertical-align:middle;flex-wrap:wrap}
+    .ios-icon{width:28px;height:28px;display:inline-block;vertical-align:middle;flex:0 0 auto}
+    .ios-icon-lg{width:34px;height:34px}
+    .mock-share{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;background:#1b2233;border:1px solid rgba(255,255,255,.18)}
+    .small{font-size:12px;color:#b9ab8f;line-height:1.7}
+    .pc-note{display:none}
+    a{color:#ffd36a}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card hero">
+      <img class="logo" src="assets/icons/icon-192.png" alt="Swordsman">
+      <h1>SWORDSMAN</h1>
+      <p class="sub">?? ch?i m??t tr?n ?i?n tho?i, h?y c?i game nh? m?t ?ng d?ng (PWA).</p>
+      <p class="note" id="deviceNote">?ang ki?m tra thi?t b?...</p>
+    </section>
+
+    <section class="card panel" id="androidPanel">
+      <h2>ANDROID</h2>
+      <p>C?i Swordsman l?n m?n h?nh ch?nh ?? ch?i to?n m?n h?nh v? kh?ng b? ch?y n?n nh? tab web.</p>
+      <button class="btn" id="androidInstallBtn" type="button">C?I ??T NGAY</button>
+      <div class="status" id="androidStatus">Nh?n "C?i ??t ngay" ?? c?i app.</div>
+      <p class="small" id="androidFallback" style="display:none">N?u kh?ng hi?n h?p c?i ??t: m? menu tr?nh duy?t (?) r?i ch?n <b>C?i ??t ?ng d?ng</b> / <b>Th?m v?o m?n h?nh ch?nh</b>.</p>
+    </section>
+
+    <section class="card panel" id="iosPanel">
+      <h2>IPHONE / IPAD</h2>
+      <p>Safari tr?n iPhone kh?ng hi?n n?t c?i t? ??ng. H?y l?m theo 2 b??c sau:</p>
+      <div class="steps">
+        <div class="step">
+          <div class="num">1</div>
+          <div>
+            <strong>Nh?n n?t Chia s?
+              <span class="icon-row">
+                <span class="mock-share" aria-label="N?t Chia s?">
+                  <svg class="ios-icon-lg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Share">
+                    <path d="M12 3v10" stroke="#4EA8FF" stroke-width="2" stroke-linecap="round"/>
+                    <path d="M8.5 6.5 12 3l3.5 3.5" stroke="#4EA8FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M7 10H5.8C4.80589 10 4 10.8059 4 11.8V18.2C4 19.1941 4.80589 20 5.8 20H18.2C19.1941 20 20 19.1941 20 18.2V11.8C20 10.8059 19.1941 10 18.2 10H17" stroke="#4EA8FF" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </span>
+              </span>
+            </strong>
+            <span>N?t n?y n?m ? thanh c?ng c? Safari (bi?u t??ng ? vu?ng c? m?i t?n ?i l?n).</span>
+          </div>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <div>
+            <strong>Ch?n "Th?m v?o MH ch?nh"
+              <span class="icon-row">
+                <span class="mock-share" aria-label="Th?m v?o MH ch?nh">
+                  <svg class="ios-icon-lg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Add to Home Screen">
+                    <rect x="4" y="4" width="16" height="16" rx="4" stroke="#F2EAD8" stroke-width="1.8"/>
+                    <path d="M12 8v8M8 12h8" stroke="#F2EAD8" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </span>
+              </span>
+            </strong>
+            <span>Trong menu chia s?, k?o xu?ng v? b?m <b>Th?m v?o MH ch?nh</b> (Add to Home Screen), r?i b?m <b>Th?m</b>.</span>
+          </div>
+        </div>
+      </div>
+      <p class="small">Sau khi c?i, m? app <b>Swordsman</b> t? m?n h?nh ch?nh ?? ch?i.</p>
+      <button class="btn btn-secondary" id="iosReloadBtn" type="button">T?I ?? C?I XONG</button>
+      <div class="status" id="iosStatus"></div>
+    </section>
+
+    <section class="card panel" id="alreadyPanel">
+      <h2>?? S?N S?NG</h2>
+      <p>App ?? ???c m? ? ch? ?? c?i ??t.</p>
+      <button class="btn" id="openGameBtn" type="button">V?O GAME</button>
+    </section>
+
+    <section class="card panel pc-note" id="pcPanel">
+      <h2>PC</h2>
+      <p>Tr?n PC b?n c? th? v?o game tr?c ti?p.</p>
+      <a class="btn" href="./index.html?desktop=1" style="display:grid;place-items:center;text-decoration:none">V?O GAME</a>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const isMobile = isIOS || isAndroid || (navigator.maxTouchPoints > 0 && /Mobi|Tablet/i.test(ua));
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+      const deviceNote = document.getElementById('deviceNote');
+      const androidPanel = document.getElementById('androidPanel');
+      const iosPanel = document.getElementById('iosPanel');
+      const alreadyPanel = document.getElementById('alreadyPanel');
+      const pcPanel = document.getElementById('pcPanel');
+      const androidInstallBtn = document.getElementById('androidInstallBtn');
+      const androidStatus = document.getElementById('androidStatus');
+      const androidFallback = document.getElementById('androidFallback');
+      const iosStatus = document.getElementById('iosStatus');
+
+      function show(el) { el.classList.add('show'); }
+      function setStatus(el, msg, cls) { el.textContent = msg; el.className = 'status ' + (cls || ''); }
+
+      if (standalone) {
+        deviceNote.textContent = 'B?n ?ang m? b?n c?i ??t.';
+        show(alreadyPanel);
+        document.getElementById('openGameBtn').addEventListener('click', function () {
+          location.replace('./index.html?source=pwa');
+        });
+        // Auto-enter game when launched as installed app.
+        setTimeout(function(){ location.replace('./index.html?source=pwa'); }, 400);
+        return;
+      }
+
+      if (isAndroid) {
+        deviceNote.textContent = 'Thi?t b? Android: c?i app ?? ch?i full m?n h?nh.';
+        show(androidPanel);
+      } else if (isIOS) {
+        deviceNote.textContent = 'Thi?t b? iPhone/iPad: th?m app v?o m?n h?nh ch?nh.';
+        show(iosPanel);
+      } else if (isMobile) {
+        deviceNote.textContent = 'Thi?t b? di ??ng: c?i app ?? ch?i t?t h?n.';
+        show(androidPanel);
+        androidFallback.style.display = 'block';
+      } else {
+        deviceNote.textContent = 'PC kh?ng c?n c?i ??t.';
+        show(pcPanel);
+      }
+
+      // Android install prompt
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        androidInstallBtn.disabled = false;
+        setStatus(androidStatus, 'S?n s?ng c?i ??t. Nh?n "C?i ??t ngay".', 'ok');
+      });
+
+      androidInstallBtn.addEventListener('click', async function () {
+        if (!deferredPrompt) {
+          androidFallback.style.display = 'block';
+          setStatus(androidStatus, 'Tr?nh duy?t ch?a b?t h?p c?i t? ??ng. D?ng menu tr?nh duy?t ?? c?i.', '');
+          return;
+        }
+        deferredPrompt.prompt();
+        try {
+          const choice = await deferredPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            setStatus(androidStatus, '?ang c?i ??t... Sau khi c?i, m? app Swordsman t? m?n h?nh ch?nh.', 'ok');
+          } else {
+            setStatus(androidStatus, 'B?n ?? h?y c?i ??t. C? th? b?m l?i b?t c? l?c n?o.', '');
+          }
+        } catch (_) {
+          setStatus(androidStatus, 'Kh?ng th? m? h?p c?i ??t. H?y th? menu tr?nh duy?t.', 'err');
+        }
+        deferredPrompt = null;
+      });
+
+      window.addEventListener('appinstalled', function () {
+        setStatus(androidStatus, '?? c?i xong! H?y m? app Swordsman t? m?n h?nh ch?nh.', 'ok');
+      });
+
+      document.getElementById('iosReloadBtn').addEventListener('click', function () {
+        setStatus(iosStatus, 'N?u ?? th?m v?o m?n h?nh ch?nh, h?y m? app Swordsman t? icon ngo?i m?n h?nh ch?nh.', '');
+      });
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      }
+    })();
+  </script>
+</body>
+</html>

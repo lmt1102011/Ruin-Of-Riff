@@ -8,8 +8,34 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#080610">
   <title>Swordsman - Web Demo</title>
-  <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    (function () {
+      try {
+        var ua = navigator.userAgent || '';
+        var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        var isAndroid = /Android/i.test(ua);
+        var isMobile = isIOS || isAndroid || (navigator.maxTouchPoints > 0 && /Mobi|Tablet/i.test(ua));
+        var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        var params = new URLSearchParams(location.search);
+        var forceDesktop = params.get('desktop') === '1';
+        var fromInstall = params.get('source') === 'pwa';
+        // Mobile browsers: show install page. Installed PWA / standalone: allow game.
+        // Desktop: go straight to game.
+        if (isMobile && !standalone && !forceDesktop && !fromInstall) {
+          location.replace('./install.html');
+          return;
+        }
+        // When launched as installed PWA, keep a marker so reloads stay in game.
+        if (standalone) {
+          window.__PWA_STANDALONE__ = true;
+        }
+      } catch (_) {}
+    })();
+  </script>
   <style>#menu { image-rendering: auto; z-index: 2; }</style>
 </head>
 <body>
@@ -23,5 +49,12 @@
   <script src="js/audio.js"></script>
   <script src="js/menu.js"></script>
   <script src="js/game.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
 </body>
 </html>

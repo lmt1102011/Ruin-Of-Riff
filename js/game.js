@@ -13,6 +13,34 @@
   const VIEW_W = 960, VIEW_H = 540, SCALE = 3;
   const TOUCH_UI = navigator.maxTouchPoints > 0 ||
     !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const IS_STANDALONE_PWA = !!(window.__PWA_STANDALONE__ ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true);
+  const IS_MOBILE_DEVICE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || TOUCH_UI;
+
+  // Mobile/PWA only: pause the game when it is hidden/backgrounded so it doesn't keep running.
+  let autoPausedByVisibility = false;
+  function pauseForMobileBackground() {
+    if (!IS_MOBILE_DEVICE) return;
+    if (window.MENU_VISIBLE) return;
+    try { resetInputState(); } catch (_) {}
+    if (!settingsOpen) {
+      settingsOpen = true;
+      settingsNotice = 'TAM DUNG (APP O NEN)';
+    }
+    autoPausedByVisibility = true;
+  }
+  if (IS_MOBILE_DEVICE) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseForMobileBackground();
+    });
+    window.addEventListener('pagehide', pauseForMobileBackground);
+    window.addEventListener('blur', () => {
+      // On mobile/PWA, blur often means switched app.
+      pauseForMobileBackground();
+    });
+  }
   function canvasViewport() {
     const rect = canvas.getBoundingClientRect();
     const scale = Math.max(rect.width / VIEW_W, rect.height / VIEW_H);
@@ -6387,6 +6415,7 @@
     function frame(now) {
       requestAnimationFrame(frame);
       if (window.MENU_VISIBLE) { last = now; return; }
+      if (IS_MOBILE_DEVICE && document.hidden) { last = now; return; }
       if (fatalErr) {
         try {
           ctx.save(); ctx.setTransform(1,0,0,1,0,0);
