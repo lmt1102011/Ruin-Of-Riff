@@ -2049,14 +2049,25 @@
     ctx.save();
     const playButton = screen === 'title' ? titlePlayRect() : null;
     ctx.textAlign = playButton ? 'center' : 'right';
-    ctx.textBaseline = 'bottom';
-    ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
-    ctx.fillStyle = 'rgba(242,234,216,.7)';
-    ctx.fillText(
-      APP_VERSION,
-      playButton ? playButton.x + playButton.w / 2 : W - 10,
-      playButton ? playButton.y - 6 : H - 8
-    );
+    if (playButton) {
+      const centerX = playButton.x + playButton.w / 2;
+      const centerY = playButton.y - 18;
+      ctx.font = 'bold 12px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.textBaseline = 'middle';
+      const labelWidth = ctx.measureText(APP_VERSION).width + 16;
+      ctx.fillStyle = 'rgba(8,12,20,.82)';
+      ctx.fillRect(centerX - labelWidth / 2, centerY - 10, labelWidth, 20);
+      ctx.strokeStyle = 'rgba(242,234,216,.65)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(centerX - labelWidth / 2, centerY - 10, labelWidth, 20);
+      ctx.fillStyle = '#f2ead8';
+      ctx.fillText(APP_VERSION, centerX, centerY);
+    } else {
+      ctx.textBaseline = 'bottom';
+      ctx.font = '10px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillStyle = 'rgba(242,234,216,.7)';
+      ctx.fillText(APP_VERSION, W - 10, H - 8);
+    }
     ctx.restore();
   }
 
