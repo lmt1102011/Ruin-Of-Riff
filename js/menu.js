@@ -50,7 +50,7 @@
       window.location.reload();
     });
 
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
       // If an update is already waiting (e.g. opened after deploy), apply only when safe.
       if (reg.waiting) { waitingWorker = reg.waiting; applyWaiting(); }
 
@@ -66,7 +66,14 @@
       });
 
       // Check for updates when app becomes visible / comes online / returns to menu.
-      const check = () => { reg.update().catch(() => {}); };
+      const check = () => {
+        reg.update().then(() => {
+          if (reg.waiting) {
+            waitingWorker = reg.waiting;
+            applyWaiting();
+          }
+        }).catch((error) => console.warn('PWA update check failed.', error));
+      };
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) { check(); applyWaiting(); }
       });
@@ -77,7 +84,7 @@
       setInterval(() => { check(); applyWaiting(); }, 60 * 1000);
       setInterval(() => { if (window.MENU_VISIBLE) applyWaiting(); }, 5000);
       check();
-    }).catch(() => {});
+    }).catch((error) => console.error('PWA service worker registration failed.', error));
   }
   initPwaAutoUpdate();
   let landscapeLockUnavailable = false;
