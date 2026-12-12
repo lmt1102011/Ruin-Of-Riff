@@ -3,7 +3,7 @@
  * - Cache-first for same-origin assets.
  * - New versions auto-activate when the page says it's safe (no mid-game disruption).
  */
-const CACHE = 'swordsman-pwa-v18';
+const CACHE = 'swordsman-pwa-v19';
 const CORE = [
   './',
   './index.html',
@@ -28,7 +28,9 @@ const CORE = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await Promise.allSettled(CORE.map((url) => cache.add(url)));
+    await Promise.allSettled(CORE.map((url) =>
+      cache.add(new Request(url, { cache: 'reload' }))
+    ));
     // Do NOT skipWaiting here. The page will ask us to activate only when safe.
   })());
 });
