@@ -3177,20 +3177,95 @@
     }
   }
 
+  function drawBootLoading() {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const w = canvas.width, h = canvas.height;
+    ctx.fillStyle = '#080610';
+    ctx.fillRect(0, 0, w, h);
+    // subtle vignette
+    const g = ctx.createRadialGradient(w/2, h/2, 40, w/2, h/2, Math.max(w,h)*0.7);
+    g.addColorStop(0, '#161227'); g.addColorStop(1, '#06040d');
+    ctx.fillStyle = g; ctx.fillRect(0,0,w,h);
+
+    const panelW = Math.min(520, w - 80);
+    const panelH = 132;
+    const x = (w - panelW) / 2;
+    const y = (h - panelH) / 2;
+    ctx.fillStyle = '#101827';
+    ctx.fillRect(x, y, panelW, panelH);
+    ctx.strokeStyle = '#d6b46a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, panelW - 2, panelH - 2);
+    ctx.strokeStyle = 'rgba(116,142,176,.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 7, y + 7, panelW - 14, panelH - 14);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f2ead8';
+    ctx.font = '700 22px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillText('LOADING', w / 2, y + 34);
+    ctx.fillStyle = '#b9ab8f';
+    ctx.font = '13px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillText(pendingMenuStart ? 'Dang vao tran...' : 'Dang tai tai nguyen...', w / 2, y + 58);
+
+    const barX = x + 28, barY = y + 82, barW = panelW - 56, barH = 14;
+    ctx.fillStyle = '#0b101a';
+    ctx.fillRect(barX, barY, barW, barH);
+    ctx.strokeStyle = '#56647a';
+    ctx.strokeRect(barX + 0.5, barY + 0.5, barW - 1, barH - 1);
+    const pct = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
+    const fillW = Math.max(0, Math.floor((barW - 4) * pct));
+    if (fillW > 0) {
+      const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      grad.addColorStop(0, '#7d5a1f');
+      grad.addColorStop(1, '#ffd36a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(barX + 2, barY + 2, fillW, barH - 4);
+    }
+    ctx.fillStyle = '#d6b46a';
+    ctx.font = '700 12px "Segoe UI", Tahoma, Arial, sans-serif';
+    ctx.fillText(Math.round(pct * 100) + '%', w / 2, barY + barH / 2 + 1);
+
+    if (failed > 0) {
+      ctx.fillStyle = '#ff9a9a';
+      ctx.font = '12px "Segoe UI", Tahoma, Arial, sans-serif';
+      ctx.fillText('Mot so tai nguyen loi, van dang thu tiep tuc...', w / 2, y + panelH - 14);
+    }
+    ctx.restore();
+  }
+
   window.addEventListener('menu:start', event => {
     const detail = event && event.detail || {};
     if (!gameReady) {
       pendingMenuStart = detail;
       started = true;
       window.MENU_VISIBLE = false;
+      drawBootLoading();
       return;
     }
     startGameFromMenu(detail);
   });
 
   function boot() {
-    if (loaded < total) { requestAnimationFrame(boot); return; }
-    if (failed) { ctx.fillStyle = '#ff5d73'; ctx.font = '18px Consolas, monospace'; ctx.fillText('Loi tai asset', 20, 30); return; }
+    if (loaded < total) {
+      drawBootLoading();
+      requestAnimationFrame(boot);
+      return;
+    }
+    if (failed) {
+      drawBootLoading();
+      ctx.save();
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.fillStyle = '#ff5d73';
+      ctx.font = '18px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Loi tai asset. Tai lai trang de thu lai.', canvas.width/2, canvas.height/2 + 86);
+      ctx.restore();
+      return;
+    }
     buildHitMasks();
     barSprites();
     ARROW_IMG = makeArrowSprite();

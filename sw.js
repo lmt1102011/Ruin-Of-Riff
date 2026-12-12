@@ -3,7 +3,7 @@
  * - Cache-first for same-origin assets.
  * - New versions auto-activate when the page says it's safe (no mid-game disruption).
  */
-const CACHE = 'swordsman-pwa-v5';
+const CACHE = 'swordsman-pwa-v6';
 const CORE = [
   './',
   './index.html',
