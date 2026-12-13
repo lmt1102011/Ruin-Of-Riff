@@ -223,6 +223,16 @@
       anchor: { x: 32, y: 56 },
       w: 64, h: 64,
     },
+    skeletonBoss: {
+      animations: {
+        idle: [0, 1, 2, 3].map(i => `assets/sprites/monster/skeleton/boss/idle/${i}.png`),
+        cast: [0, 1, 2, 3, 4, 5].map(i => `assets/sprites/monster/skeleton/boss/cast/${i}.png`),
+        lightning: [0, 1, 2, 3, 4, 5].map(i => `assets/sprites/monster/skeleton/boss/lightning/${i}.png`),
+        beam: [0, 1, 2, 3, 4, 5].map(i => `assets/sprites/monster/skeleton/boss/beam/${i}.png`),
+      },
+      anchor: { x: 32, y: 56 },
+      w: 64, h: 64,
+    },
     golem: {
       animations: {
         idle: ['assets/sprites/monster/golem/idle/0.png'],
@@ -235,6 +245,12 @@
       anchor: { x: 32, y: 56 },
       w: 64, h: 64,
     },
+  };
+  const SKELETON_BOSS_FRAME_DURATIONS = {
+    idle: [180, 180, 180, 180],
+    cast: [130, 120, 140, 180, 130, 130],
+    lightning: [90, 70, 110, 90, 90, 90],
+    beam: [130, 140, 120, 180, 120, 140],
   };
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -282,7 +298,7 @@
     const view = canvasViewport();
     const unit = view.scale > 0 ? 1 / view.scale : 1;
     const radius = 76 * unit;
-    const moveRadius = 68 * unit;
+    const moveRadius = 60 * unit;
     const margin = 22 * unit;
     const labelGap = 16 * unit;
     const centerY = view.bottom - margin - radius - labelGap;
@@ -338,6 +354,16 @@
     };
   }
   function clearTouchControls() {
+    const pointerIds = new Set([
+      moveStick.pointerId, aimStick.pointerId, dashPointerId, attackPointerId,
+    ].filter(id => id !== null));
+    for (const id of pointerIds) {
+      try {
+        if (canvas.hasPointerCapture && canvas.hasPointerCapture(id)) {
+          canvas.releasePointerCapture(id);
+        }
+      } catch (_) {}
+    }
     moveStick.pointerId = null; moveStick.x = moveStick.y = moveStick.strength = 0;
     moveStick.center = null;
     aimStick.pointerId = null; aimStick.x = aimStick.y = aimStick.strength = 0;
@@ -1111,16 +1137,19 @@
     'assets/sprites/mage/energy_orb_explosion', MAGE_EXPLOSION_DURATIONS.length);
   const AXE_ATTACK_FRAMES = loadAnimationFrames(
     'assets/sprites/axe/attack', AXE_ATTACK_DURATIONS.length);
-  function getTimedAnimationFrame(frames, durations, elapsed, loop = true) {
-    if (!frames.length) return null;
+  function getTimedAnimationFrameIndex(elapsed, durations, loop = true, frameCount = durations.length) {
     const cycleMs = durations.reduce((sum, duration) => sum + duration, 0);
     let timeMs = Math.max(0, Number.isFinite(elapsed) ? elapsed : 0) * 1000;
     timeMs = loop ? timeMs % cycleMs : Math.min(timeMs, cycleMs - 1);
     for (let i = 0; i < durations.length; i++) {
-      if (timeMs < durations[i]) return frames[i];
+      if (timeMs < durations[i]) return i;
       timeMs -= durations[i];
     }
-    return frames[frames.length - 1];
+    return frameCount - 1;
+  }
+  function getTimedAnimationFrame(frames, durations, elapsed, loop = true) {
+    if (!frames.length) return null;
+    return frames[getTimedAnimationFrameIndex(elapsed, durations, loop, frames.length)];
   }
   const MONSTER_IMG = Object.create(null);
   function loadMonsterSprites() {
@@ -1828,10 +1857,12 @@
     bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
     goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 70, body: '#6a8a42', eye: '#ffd36a', sprite: true },
     skeleton: { r: 42, h: 104, speed: 78, hp: 2.2, range: 320, minRange: 170, body: '#d8d2c8', eye: '#ff8a7a', sprite: true },
+    skeletonBoss: { r: 74, h: 140, speed: 44, hp: 260, range: 250, body: '#d8d2c8', eye: '#65e8ff', sprite: true },
     golem: { r: 44, h: 92, speed: 34, hp: 18, range: 82, body: '#6d8390', eye: '#a9efff', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
+  const bossAttackHitByEnemy = new Map();
   const REMOTE_ENEMY_INTERPOLATION_MS = 140;
   function makeEnemy(type, x, y, opts = {}) {
     const def = TYPES[type];
@@ -1844,11 +1875,12 @@
     else if (type === 'bat') baseHp = def.hp * (0.8 + scale * 0.15); // paper HP
     else if (type === 'goblin') baseHp = def.hp * (0.9 + scale * 0.18); // low-ish HP
     else if (type === 'skeleton') baseHp = def.hp * (0.95 + scale * 0.12);
+    else if (type === 'skeletonBoss') baseHp = def.hp;
     const hp = opts.hp != null
       ? Math.max(1, Math.round(opts.hp))
       : Math.max(1, Math.round(baseHp * hpMultiplier));
-    const bodyW = type === 'slime' ? 38 * scale : type === 'goblin' ? 30 * scale : type === 'skeleton' ? 28 * scale : def.r * 2;
-    const bodyH = type === 'slime' ? 28 * scale : type === 'goblin' ? 56 * scale : type === 'skeleton' ? 58 * scale : def.h * scale;
+    const bodyW = type === 'slime' ? 38 * scale : type === 'goblin' ? 30 * scale : type === 'skeleton' ? 28 * scale : type === 'skeletonBoss' ? 74 * scale : def.r * 2;
+    const bodyH = type === 'slime' ? 28 * scale : type === 'goblin' ? 56 * scale : type === 'skeleton' ? 58 * scale : type === 'skeletonBoss' ? 88 * scale : def.h * scale;
     const speedMult = type === 'slime'
       ? (0.9 + (1.2 - scale) * 0.35)
       : type === 'goblin'
@@ -1856,7 +1888,7 @@
         : type === 'skeleton'
           ? (0.96 + Math.random() * 0.08)
           : (0.98 + Math.random() * 0.08);
-    const baseDamage = type === 'golem' ? 14 : type === 'bat' ? 5 : type === 'goblin' ? 6 : type === 'skeleton' ? 4 : 8;
+    const baseDamage = type === 'skeletonBoss' ? 16 : type === 'golem' ? 14 : type === 'bat' ? 5 : type === 'goblin' ? 6 : type === 'skeleton' ? 4 : 8;
     const sizeDamageMultiplier = type === 'slime' ? Math.min(1, scale) : 1;
     const damage = Math.max(1, Math.round((Number.isFinite(opts.damage)
       ? opts.damage : baseDamage * damageMultiplier * sizeDamageMultiplier) * 10) / 10);
@@ -1904,6 +1936,12 @@
       e.minRange = (def.minRange || 170) * scale;
       e.aimDx = 1; e.aimDy = 0;
       e.shotFired = false;
+    }
+    if (type === 'skeletonBoss') {
+      e.cd = 1.5;
+      e.bossAttack = null;
+      e.bossAttackSequence = 0;
+      e.bossSkillIndex = 0;
     }
     return e;
   }
@@ -2073,6 +2111,116 @@
         Math.hypot(b.x - enemy.x, b.y - enemy.y))[0] || null;
   }
 
+  function makeBossLightningMarker(x, y, size = 78) {
+    return {
+      x: clamp(x, BOUND.x0 + size / 2, BOUND.x1 - size / 2),
+      y: clamp(y, BOUND.y0 + size / 2, BOUND.y1 - size / 2),
+      w: size,
+      h: size,
+    };
+  }
+
+  function startSkeletonBossAttack(enemy, target) {
+    const targets = getPlayerTargets().filter(player => player.health > 0);
+    if (!targets.length) return false;
+    const skills = ['lightningLine', 'lightningRain', 'beam'];
+    const kind = skills[enemy.bossSkillIndex % skills.length];
+    const markerSize = 78;
+    const attack = {
+      id: `${enemy.id}:boss:${++enemy.bossAttackSequence}`,
+      kind,
+      phase: 'warning',
+      elapsed: 0,
+      phaseElapsed: 0,
+      warningDuration: kind === 'beam' ? 1.2 : 1.05,
+      strikeDuration: kind === 'beam' ? 0.69 : 0.54,
+      recoverDuration: 0.24,
+      damage: enemy.damage,
+      markers: [],
+    };
+    enemy.facing = target.x >= enemy.x ? 1 : -1;
+
+    if (kind === 'lightningLine') {
+      const count = 7;
+      const spacing = 90;
+      const span = (count - 1) * spacing;
+      const firstX = clamp(
+        target.x - span / 2,
+        BOUND.x0 + markerSize / 2,
+        BOUND.x1 - markerSize / 2 - span,
+      );
+      for (let i = 0; i < count; i++) {
+        attack.markers.push(makeBossLightningMarker(
+          firstX + i * spacing, target.y, markerSize));
+      }
+    } else if (kind === 'lightningRain') {
+      for (let i = 0; i < 5; i++) {
+        attack.markers.push(makeBossLightningMarker(
+          rnd(BOUND.x0 + markerSize / 2, BOUND.x1 - markerSize / 2),
+          rnd(BOUND.y0 + markerSize / 2, BOUND.y1 - markerSize / 2),
+          markerSize,
+        ));
+      }
+      for (const player of targets) {
+        for (const offset of [-54, 0, 54]) {
+          attack.markers.push(makeBossLightningMarker(
+            player.x + offset,
+            player.y + (offset === 0 ? 0 : (offset < 0 ? -34 : 34)),
+            markerSize,
+          ));
+        }
+      }
+    } else {
+      const beamScale = (enemy.scale || 1) * 1.25;
+      attack.facing = enemy.facing;
+      attack.beamStartOffset = 24 * beamScale;
+      attack.beamLength = 132 * beamScale;
+    }
+
+    enemy.bossAttack = attack;
+    enemy.state = 'attack';
+    enemy.t = 0;
+    enemy.attackTarget = target.id;
+    enemy.attackHitPlayer = false;
+    return true;
+  }
+
+  function updateSkeletonBoss(enemy, target, dx, dy, dist, dt, slowFactor) {
+    if (enemy.bossAttack) {
+      const attack = enemy.bossAttack;
+      attack.elapsed += dt * slowFactor;
+      attack.phaseElapsed += dt * slowFactor;
+      enemy.t = attack.elapsed;
+      if (attack.phase === 'warning' && attack.phaseElapsed >= attack.warningDuration) {
+        attack.phase = 'strike';
+        attack.phaseElapsed = 0;
+      } else if (attack.phase === 'strike' && attack.phaseElapsed >= attack.strikeDuration) {
+        attack.phase = 'recover';
+        attack.phaseElapsed = 0;
+      } else if (attack.phase === 'recover' && attack.phaseElapsed >= attack.recoverDuration) {
+        enemy.bossAttack = null;
+        enemy.bossSkillIndex = (enemy.bossSkillIndex + 1) % 3;
+        enemy.state = 'idle';
+        enemy.t = 0;
+        enemy.cd = 0.9 + rnd(0, 0.35);
+        enemy.attackTarget = null;
+        enemy.attackHitPlayer = false;
+      }
+      return;
+    }
+
+    enemy.cd = Math.max(0, enemy.cd - dt * slowFactor);
+    if (enemy.cd <= 0 && startSkeletonBossAttack(enemy, target)) return;
+    if (dist > enemy.range) {
+      enemy.x += (dx / dist) * enemy.speed * slowFactor * dt;
+      enemy.y += (dy / dist) * enemy.speed * slowFactor * dt;
+      enemy.state = 'chase';
+    } else {
+      enemy.state = 'idle';
+    }
+    enemy.t += dt * slowFactor;
+  }
+
   function stageEnemyCount(wave, players) {
     // No hard cap: scale up gradually each wave.
     return 3 + (wave - 1) * 2 + Math.max(0, players - 1);
@@ -2107,6 +2255,7 @@
 
   function clearStageRuntimeState(preserveWorldDrops = false) {
     enemies.length = 0;
+    bossAttackHitByEnemy.clear();
     damageNumbers.length = 0;
     enemyArrows.length = 0;
     enemyStuckArrows.length = 0;
@@ -2144,7 +2293,7 @@
     const room = multiplayer && multiplayer.room;
     const ownsWorld = !room || room.ownerId === multiplayer.playerId;
     const previousWaveWasMerchant = stagePhase === 'merchant';
-    const merchantWave = ownsWorld && wave > 1 && !previousWaveWasMerchant &&
+    const merchantWave = ownsWorld && wave !== 10 && wave > 1 && !previousWaveWasMerchant &&
       Math.random() < 0.3;
     stagePhase = merchantWave ? 'merchant' : 'active';
     stageTransition = 0;
@@ -2187,6 +2336,22 @@
     const players = getPlayerTargets().filter(target => target.health > 0);
     const hpMultiplier = 1 + (wave - 1) * 0.35; // scales up each wave
     const damageMultiplier = Math.min(1.6, 1 + (wave - 1) * 0.07);
+    if (wave === 10) {
+      let x = WORLD_W / 2, y = WORLD_H / 2;
+      for (let tries = 0; tries < 20; tries++) {
+        x = rnd(BOUND.x0 + 80, BOUND.x1 - 80);
+        y = rnd(BOUND.y0 + 80, BOUND.y1 - 80);
+        if (players.every(player => Math.hypot(x - player.x, y - player.y) > 440)) break;
+      }
+      const boss = makeEnemy('skeletonBoss', x, y, {
+        scale: 1.7,
+        hp: 260 + Math.max(0, players.length - 1) * 110,
+        damage: Math.min(22, 16 + Math.max(0, players.length - 1) * 2),
+      });
+      enemies.push(boss);
+      addSpawnBeam(boss);
+      return;
+    }
     const count = stageEnemyCount(wave, players.length);
     const plan = stageSpawnPlan(wave);
     let i = 0;
@@ -2659,9 +2824,43 @@
     }
   }
 
+  function applySkeletonBossAttackToLocalPlayer(enemy) {
+    const attack = enemy.bossAttack;
+    if (!attack || attack.phase !== 'strike') return;
+    const hitId = bossAttackHitByEnemy.get(enemy.id);
+    if (hitId === attack.id) return;
+
+    const local = hero();
+    let hit = false;
+    if (attack.kind === 'beam') {
+      const facing = attack.facing || enemy.facing || 1;
+      const startX = enemy.x + facing * (attack.beamStartOffset || 0);
+      const endX = startX + facing * (attack.beamLength || 0);
+      const beamY = enemy.y - enemy.h * 0.35;
+      const playerY = local.y - PLAYER_H * 0.55;
+      hit = local.x + PLAYER_R >= Math.min(startX, endX) &&
+        local.x - PLAYER_R <= Math.max(startX, endX) &&
+        Math.abs(playerY - beamY) <= 68;
+    } else {
+      hit = (attack.markers || []).some(marker =>
+        Math.abs(local.x - marker.x) <= marker.w / 2 + PLAYER_R &&
+        Math.abs(local.y - marker.y) <= marker.h / 2 + PLAYER_R);
+    }
+    if (!hit) return;
+
+    bossAttackHitByEnemy.set(enemy.id, attack.id);
+    if (playerInvulnerability > 0) return;
+    if (tryDodgeEnemyAttack()) return;
+    damageLocalPlayer(attack.damage || enemy.damage, '#8cecff', 1, 8);
+  }
+
   function applyEnemyAttackToLocalPlayer(enemy) {
-    if (!stageClearing || playerHealth <= 0 || enemy.dead ||
-        enemy.state !== 'attack' || enemy.attackHitPlayer) return;
+    if (!stageClearing || playerHealth <= 0 || enemy.dead) return;
+    if (enemy.type === 'skeletonBoss') {
+      applySkeletonBossAttackToLocalPlayer(enemy);
+      return;
+    }
+    if (enemy.state !== 'attack' || enemy.attackHitPlayer) return;
     if (enemy.type === 'skeleton') return; // ranged: arrow handles hit
     const activeWindow = enemy.type === 'slime'
       ? enemy.t >= 0.28 && enemy.t <= 0.44
@@ -3192,7 +3391,9 @@
       e.facing = adx >= 0 ? 1 : -1;
     }
 
-    if (e.state === 'attack') {
+    if (e.type === 'skeletonBoss') {
+      updateSkeletonBoss(e, target, dx, dy, dist, dt, slowFactor);
+    } else if (e.state === 'attack') {
       if (e.type === 'slime') {
         // Slime attack: windup -> lunge -> recover
         e.t += dt * slowFactor;
@@ -4325,6 +4526,77 @@
     const attacking = e.state === 'attack';
     const step = attacking ? 0 : (e.state === 'chase' ? Math.round(Math.sin(e.t * 11) * 6) : 0);
     const lean = attacking ? Math.round(Math.min(14, e.t * 90)) : 0;
+    if (e.type === 'skeletonBoss') {
+      const sprite = MONSTER_SPRITES.skeletonBoss;
+      const attack = e.bossAttack;
+      let sourcePath;
+      let animationKey;
+      let sourceWidth = sprite.w;
+      let sourceHeight = sprite.h;
+      if (attack && attack.kind === 'beam') {
+        let frame;
+        if (attack.phase === 'warning') {
+          frame = Math.floor(attack.elapsed / 0.14) % 2;
+        } else if (attack.phase === 'strike') {
+          frame = 2 + getTimedAnimationFrameIndex(
+            attack.phaseElapsed, SKELETON_BOSS_FRAME_DURATIONS.beam.slice(2), false);
+        } else {
+          frame = 5;
+        }
+        sourcePath = sprite.animations.beam[frame];
+        animationKey = `b${frame}`;
+        sourceWidth = 192;
+      } else if (attack) {
+        const castDurations = SKELETON_BOSS_FRAME_DURATIONS.cast;
+        const raisedPoseTime = castDurations
+          .slice(0, -1).reduce((sum, duration) => sum + duration, 0) / 1000;
+        const frame = attack.phase === 'recover'
+          ? sprite.animations.cast.length - 1
+          : getTimedAnimationFrameIndex(
+            Math.min(attack.elapsed, raisedPoseTime - 0.001),
+            castDurations, false);
+        sourcePath = sprite.animations.cast[frame];
+        animationKey = `c${frame}`;
+      } else {
+        const frame = getTimedAnimationFrameIndex(e.t, SKELETON_BOSS_FRAME_DURATIONS.idle);
+        sourcePath = sprite.animations.idle[frame];
+        animationKey = `i${frame}`;
+      }
+
+      const source = MONSTER_IMG[sourcePath];
+      if (!source || !source.complete || source.naturalWidth <= 0) {
+        return enemySprite({ ...e, type: 'skeleton', def: TYPES.skeleton });
+      }
+      sourceWidth = source.naturalWidth || sourceWidth;
+      sourceHeight = source.naturalHeight || sourceHeight;
+      const sc = (e.scale || 1) * 1.25;
+      const w = Math.round(sourceWidth * sc), h = Math.round(sourceHeight * sc);
+      const anchorX = animationKey[0] === 'b' && fx < 0 ? 160 : sprite.anchor.x;
+      const key = `skeletonBoss|${flash ? 1 : 0}|${fx}|${animationKey}|${Math.round(sc * 100)}`;
+      let cached = ENEMY_SPRITE[key];
+      if (cached) return cached;
+      const canvas = makeCanvas(w, h);
+      const g = canvas.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.save();
+      g.translate(fx > 0 ? 0 : w, 0);
+      g.scale(fx > 0 ? 1 : -1, 1);
+      g.drawImage(source, 0, 0, sourceWidth, sourceHeight, 0, 0, w, h);
+      if (flash) {
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, w, h);
+      }
+      g.restore();
+      cached = {
+        img: canvas,
+        x0: -Math.round(anchorX * sc),
+        y0: -Math.round(sprite.anchor.y * sc),
+        lean: 0,
+      };
+      ENEMY_SPRITE[key] = cached;
+      return cached;
+    }
     if (e.type === 'golem') {
       const sprite = MONSTER_SPRITES.golem;
       const moving = e.state === 'chase';
@@ -6416,6 +6688,75 @@
     ctx.restore();
   }
 
+  function drawSkeletonBossTelegraphs() {
+    const pulse = 0.72 + Math.sin(performance.now() * 0.018) * 0.12;
+    for (const enemy of enemies) {
+      const attack = enemy.bossAttack;
+      if (enemy.type !== 'skeletonBoss' || !attack || attack.phase === 'recover') continue;
+      ctx.save();
+      if (attack.kind === 'beam') {
+        if (attack.phase === 'warning') {
+          const facing = attack.facing || enemy.facing || 1;
+          const startX = enemy.x + facing * (attack.beamStartOffset || 0);
+          const endX = startX + facing * (attack.beamLength || 0);
+          const beamY = enemy.y - enemy.h * 0.35;
+          const left = Math.min(startX, endX);
+          const width = Math.abs(endX - startX);
+          ctx.globalAlpha = pulse;
+          ctx.fillStyle = 'rgba(255, 48, 48, 0.2)';
+          ctx.strokeStyle = '#ff4545';
+          ctx.lineWidth = 3;
+          ctx.fillRect(left, beamY - 26, width, 52);
+          ctx.strokeRect(left, beamY - 26, width, 52);
+          ctx.font = 'bold 42px Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = '#361018';
+          ctx.strokeText('!', enemy.x, enemy.y - enemy.h - 48);
+          ctx.fillStyle = '#ff3b35';
+          ctx.fillText('!', enemy.x, enemy.y - enemy.h - 48);
+        }
+      } else {
+        const warning = attack.phase === 'warning';
+        ctx.globalAlpha = warning ? pulse : 0.48;
+        ctx.fillStyle = 'rgba(255, 42, 48, 0.18)';
+        ctx.strokeStyle = '#ff3945';
+        ctx.lineWidth = 3;
+        for (const marker of attack.markers || []) {
+          const x = marker.x - marker.w / 2;
+          const y = marker.y - marker.h / 2;
+          ctx.fillRect(x, y, marker.w, marker.h);
+          ctx.strokeRect(x, y, marker.w, marker.h);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSkeletonBossLightningFx() {
+    const frames = MONSTER_SPRITES.skeletonBoss.animations.lightning;
+    for (const enemy of enemies) {
+      const attack = enemy.bossAttack;
+      if (enemy.type !== 'skeletonBoss' || !attack ||
+          !attack.kind.startsWith('lightning') || attack.phase !== 'strike') continue;
+      const frame = getTimedAnimationFrameIndex(
+        attack.phaseElapsed, SKELETON_BOSS_FRAME_DURATIONS.lightning, false);
+      const image = MONSTER_IMG[frames[frame]];
+      if (!image || !image.complete || image.naturalWidth <= 0) continue;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = attack.phaseElapsed < 0.42
+        ? 1 : clamp((attack.strikeDuration - attack.phaseElapsed) / 0.12, 0, 1);
+      for (const marker of attack.markers || []) {
+        const width = 100;
+        const height = 300;
+        ctx.drawImage(image, marker.x - width / 2, marker.y - height + 18, width, height);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawEnemy(e) {
     if (e.dead) return;
     const s = enemySprite(e);
@@ -6430,6 +6771,15 @@
     const ex = Math.round(e.x) + s.lean + s.x0;
     const ey = Math.round(e.y + dy) + s.y0;
     ctx.drawImage(s.img, ex, ey);
+    if (e.type === 'skeletonBoss') {
+      ctx.save();
+      ctx.font = 'bold 12px "Silkscreen", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = '#9cf3ff';
+      ctx.fillText('SKELETON BOSS', e.x, e.y + dy - e.h - 17);
+      ctx.restore();
+    }
 
     if (e.freezeT > 0) {
       const frames = getReadyFrames(FREEZE_FX_FRAMES);
@@ -6700,6 +7050,7 @@
     drawMerchantWorld();
     drawChestAndCoins();
     drawSpawnBeams();
+    drawSkeletonBossTelegraphs();
     drawFireAuras();
     for (const e of enemies) { if (inView(e.x, e.y)) drawEnemy(e); }
     for (const g of ghosts) {
@@ -6738,6 +7089,7 @@
     drawMageImpactFx();
     drawEnemyArrows();
     drawLightningBolts();
+    drawSkeletonBossLightningFx();
     drawFx();
     drawCritExplosions();
     drawDamageNumbers();
@@ -6935,6 +7287,9 @@
               facing: enemy.facing,
               state: enemy.state,
               attackTarget: enemy.attackTarget,
+              bossAttack: enemy.bossAttack,
+              bossAttackSequence: enemy.bossAttackSequence,
+              bossSkillIndex: enemy.bossSkillIndex,
               t: enemy.t,
               cd: enemy.cd,
               flash: enemy.flash,

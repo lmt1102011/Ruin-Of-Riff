@@ -3,7 +3,7 @@
  * - Cache-first for same-origin assets.
  * - New versions auto-activate when the page says it's safe (no mid-game disruption).
  */
-const CACHE = 'swordsman-pwa-v27';
+const CACHE = 'swordsman-pwa-v28';
 const CORE = [
   './',
   './index.html',
@@ -24,6 +24,28 @@ const CORE = [
   './assets/audio/chop.ogg',
   './assets/audio/handle_coins.ogg',
   './assets/audio/handle_coins_2.ogg',
+  './assets/sprites/monster/skeleton/boss/idle/0.png',
+  './assets/sprites/monster/skeleton/boss/idle/1.png',
+  './assets/sprites/monster/skeleton/boss/idle/2.png',
+  './assets/sprites/monster/skeleton/boss/idle/3.png',
+  './assets/sprites/monster/skeleton/boss/cast/0.png',
+  './assets/sprites/monster/skeleton/boss/cast/1.png',
+  './assets/sprites/monster/skeleton/boss/cast/2.png',
+  './assets/sprites/monster/skeleton/boss/cast/3.png',
+  './assets/sprites/monster/skeleton/boss/cast/4.png',
+  './assets/sprites/monster/skeleton/boss/cast/5.png',
+  './assets/sprites/monster/skeleton/boss/lightning/0.png',
+  './assets/sprites/monster/skeleton/boss/lightning/1.png',
+  './assets/sprites/monster/skeleton/boss/lightning/2.png',
+  './assets/sprites/monster/skeleton/boss/lightning/3.png',
+  './assets/sprites/monster/skeleton/boss/lightning/4.png',
+  './assets/sprites/monster/skeleton/boss/lightning/5.png',
+  './assets/sprites/monster/skeleton/boss/beam/0.png',
+  './assets/sprites/monster/skeleton/boss/beam/1.png',
+  './assets/sprites/monster/skeleton/boss/beam/2.png',
+  './assets/sprites/monster/skeleton/boss/beam/3.png',
+  './assets/sprites/monster/skeleton/boss/beam/4.png',
+  './assets/sprites/monster/skeleton/boss/beam/5.png',
   './assets/manifest.js',
   './assets/menu/frames.js',
   './manifest.webmanifest',
