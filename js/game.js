@@ -211,6 +211,17 @@
       anchor: { x: 32, y: 56 },
       w: 64, h: 64,
     },
+    golem: {
+      animations: {
+        idle: ['assets/sprites/monster/golem/idle/0.png'],
+        walk: [0, 1, 2, 3].map(i => `assets/sprites/monster/golem/walk/${i}.png`),
+        attack: [0, 1, 2, 3].map(i => `assets/sprites/monster/golem/attack/${i}.png`),
+      },
+      walkFps: 6.67,
+      attackDurations: [130, 80, 110, 110],
+      anchor: { x: 32, y: 56 },
+      w: 64, h: 64,
+    },
   };
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -1636,6 +1647,7 @@
     bat: { r: 18, h: 32, speed: 138, hp: 1.5, range: 84, body: '#403149', eye: '#ff7691', sprite: true },
     goblin: { r: 34, h: 78, speed: 165, hp: 2, range: 70, body: '#6a8a42', eye: '#ffd36a', sprite: true },
     skeleton: { r: 42, h: 104, speed: 78, hp: 2.2, range: 320, minRange: 170, body: '#d8d2c8', eye: '#ff8a7a', sprite: true },
+    golem: { r: 44, h: 92, speed: 34, hp: 18, range: 82, body: '#6d8390', eye: '#a9efff', sprite: true },
   };
   const SLIME_COLORS = ['#7bd35a', '#66cfff', '#ff8ad1', '#ffd35a', '#b17cff', '#ff7a7a'];
   let enemySequence = 0;
@@ -1663,7 +1675,7 @@
         : type === 'skeleton'
           ? (0.96 + Math.random() * 0.08)
           : (0.98 + Math.random() * 0.08);
-    const baseDamage = type === 'bat' ? 5 : type === 'goblin' ? 6 : type === 'skeleton' ? 4 : 8;
+    const baseDamage = type === 'golem' ? 14 : type === 'bat' ? 5 : type === 'goblin' ? 6 : type === 'skeleton' ? 4 : 8;
     const sizeDamageMultiplier = type === 'slime' ? Math.min(1, scale) : 1;
     const damage = Math.max(1, Math.round((Number.isFinite(opts.damage)
       ? opts.damage : baseDamage * damageMultiplier * sizeDamageMultiplier) * 10) / 10);
@@ -1888,12 +1900,12 @@
       1: { pool: ['slime'], weights: { slime: 1 } },
       2: { pool: ['slime', 'bat'], weights: { slime: 0.65, bat: 0.35 } },
       3: { pool: ['bat', 'goblin'], weights: { bat: 0.45, goblin: 0.55 } }, // slime fades out
-      4: { pool: ['goblin', 'skeleton'], weights: { goblin: 0.55, skeleton: 0.45 } }, // bat fades out
-      5: { pool: ['skeleton', 'slime', 'bat'], weights: { skeleton: 0.4, slime: 0.35, bat: 0.25 } }, // goblin fades out
+      4: { pool: ['goblin', 'skeleton', 'golem'], weights: { goblin: 0.45, skeleton: 0.4, golem: 0.15 } }, // bat fades out
+      5: { pool: ['skeleton', 'slime', 'bat', 'golem'], weights: { skeleton: 0.35, slime: 0.3, bat: 0.2, golem: 0.15 } }, // goblin fades out
     };
     const plan = plans[cycle];
     // occasional extra pressure on late cycles
-    if (wave > 5 && cycle === 5) return { pool: ['skeleton', 'slime', 'goblin'], weights: { skeleton: 0.35, slime: 0.35, goblin: 0.3 } };
+    if (wave > 5 && cycle === 5) return { pool: ['skeleton', 'slime', 'goblin', 'golem'], weights: { skeleton: 0.3, slime: 0.3, goblin: 0.25, golem: 0.15 } };
     if (wave > 5 && cycle === 2) return { pool: ['slime', 'bat', 'skeleton'], weights: { slime: 0.45, bat: 0.35, skeleton: 0.2 } };
     return plan;
   }
@@ -2033,6 +2045,17 @@
       if (type === 'skeleton') {
         const e = makeEnemy('skeleton', x, y, {
           scale: rnd(1.16, 1.26),
+          hpMultiplier,
+          damageMultiplier,
+        });
+        enemies.push(e); addSpawnBeam(e);
+        i += 1;
+        continue;
+      }
+
+      if (type === 'golem') {
+        const e = makeEnemy('golem', x, y, {
+          scale: rnd(1.15, 1.3),
           hpMultiplier,
           damageMultiplier,
         });
@@ -2456,6 +2479,8 @@
         ? enemy.t >= 0.10 && enemy.t <= 0.24
         : enemy.type === 'goblin'
           ? enemy.t >= 0.24 && enemy.t <= 0.48
+          : enemy.type === 'golem'
+            ? enemy.t >= 0.52 && enemy.t <= 0.72
           : enemy.t <= 0.14;
     const multiplayer = window.MULTIPLAYER;
     const localId = multiplayer && multiplayer.connected ? multiplayer.playerId : 'local';
@@ -3018,6 +3043,12 @@
         if (e.t >= total) {
           e.state = 'idle'; e.t = 0; e.cd = 2.0 + rnd(0, 0.6);
           e.attackTarget = null; e.attackHitPlayer = false; e.shotFired = false;
+        }
+      } else if (e.type === 'golem') {
+        e.t += dt * slowFactor;
+        if (e.t >= 1.12) {
+          e.state = 'idle'; e.t = 0; e.cd = 1.5 + rnd(0, 0.4);
+          e.attackTarget = null; e.attackHitPlayer = false;
         }
       } else {
         // Bat: quick swoop
@@ -4070,6 +4101,64 @@
     const attacking = e.state === 'attack';
     const step = attacking ? 0 : (e.state === 'chase' ? Math.round(Math.sin(e.t * 11) * 6) : 0);
     const lean = attacking ? Math.round(Math.min(14, e.t * 90)) : 0;
+    if (e.type === 'golem') {
+      const sprite = MONSTER_SPRITES.golem;
+      const moving = e.state === 'chase';
+      const windup = 0.38;
+      const attackFrames = sprite.animations.attack;
+      const attackDurations = sprite.attackDurations;
+      let frame = 0;
+      let sourcePath = sprite.animations.idle[0];
+      let animationKey = 'i';
+      if (attacking && e.t >= windup) {
+        let remaining = (e.t - windup) * 1000;
+        frame = attackFrames.length - 1;
+        for (let i = 0; i < attackDurations.length; i++) {
+          if (remaining < attackDurations[i]) {
+            frame = i;
+            break;
+          }
+          remaining -= attackDurations[i];
+        }
+        sourcePath = attackFrames[frame];
+        animationKey = `a${frame}`;
+      } else if (moving) {
+        const frames = sprite.animations.walk;
+        frame = Math.floor(e.t * sprite.walkFps) % frames.length;
+        sourcePath = frames[frame];
+        animationKey = `w${frame}`;
+      }
+
+      const sc = (e.scale || 1) * 1.45;
+      const w = Math.round(sprite.w * sc), h = Math.round(sprite.h * sc);
+      const key = `golem|${flash ? 1 : 0}|${fx}|${animationKey}|${Math.round(sc * 100)}`;
+      let cached = ENEMY_SPRITE[key];
+      if (cached) return cached;
+      const canvas = makeCanvas(w, h);
+      const g = canvas.getContext('2d');
+      const source = MONSTER_IMG[sourcePath];
+      if (source && source.complete && source.naturalWidth > 0) {
+        g.save();
+        const renderFacing = -fx;
+        g.translate(renderFacing > 0 ? 0 : w, 0);
+        g.scale(renderFacing > 0 ? 1 : -1, 1);
+        g.drawImage(source, 0, 0, sprite.w, sprite.h, 0, 0, w, h);
+        if (flash) {
+          g.globalCompositeOperation = 'source-atop';
+          g.fillStyle = '#fff';
+          g.fillRect(0, 0, w, h);
+        }
+        g.restore();
+      }
+      cached = {
+        img: canvas,
+        x0: -Math.round(sprite.anchor.x * sc),
+        y0: -Math.round(sprite.anchor.y * sc),
+        lean: 0,
+      };
+      ENEMY_SPRITE[key] = cached;
+      return cached;
+    }
     if (e.type === 'goblin') {
       const sprite = MONSTER_SPRITES.goblin;
       const moving = e.state === 'chase';
