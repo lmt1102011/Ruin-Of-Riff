@@ -64,9 +64,10 @@
   }
   function pointerCanvasPoint(event) {
     const view = canvasViewport();
+    const viewport = window.visualViewport;
     return {
-      x: (event.clientX - view.rect.left) / view.scaleX,
-      y: (event.clientY - view.rect.top) / view.scaleY,
+      x: (event.clientX + (viewport ? viewport.offsetLeft : 0) - view.rect.left) / view.scaleX,
+      y: (event.clientY + (viewport ? viewport.offsetTop : 0) - view.rect.top) / view.scaleY,
     };
   }
   const ZOOM_BASE = 0.8, ZOOM_MIN = 0.62; // zoom động, mức vừa phải khi cung đã căng
@@ -251,7 +252,8 @@
   const queue = { attack: 0, dash: 0 };
   const moveStick = { pointerId: null, x: 0, y: 0, strength: 0 };
   const aimStick = { pointerId: null, x: 0, y: 0, strength: 0, engaged: false };
-  let dashPointerId = null, volumeSliderPointerId = null;
+  let dashPointerId = null, attackPointerId = null, volumeSliderPointerId = null;
+  let footstepTimer = 0;
   let touchControlsUsed = false, touchAimActive = false, touchAimX = 1, touchAimY = 0;
   let settingsOpen = false;
   let inventoryOpen = false;
@@ -279,14 +281,24 @@
   function touchStickLayout() {
     const view = canvasViewport();
     const unit = view.scale > 0 ? 1 / view.scale : 1;
-    const radius = 68 * unit;
+    const radius = 76 * unit;
     const margin = 22 * unit;
     const labelGap = 16 * unit;
     const centerY = view.bottom - margin - radius - labelGap;
     return {
-      unit, radius, hitRadius: radius + 30 * unit,
+      unit, radius, hitRadius: radius + 38 * unit,
       move: { x: view.offsetX + margin + radius, y: centerY },
       aim: { x: view.right - margin - radius, y: centerY },
+    };
+  }
+  function touchAttackLayout() {
+    const layout = touchStickLayout();
+    return {
+      x: layout.aim.x,
+      y: layout.aim.y,
+      radius: 60 * layout.unit,
+      hitRadius: 82 * layout.unit,
+      unit: layout.unit,
     };
   }
   function touchDashLayout() {
@@ -303,6 +315,10 @@
     moveStick.pointerId = null; moveStick.x = moveStick.y = moveStick.strength = 0;
     aimStick.pointerId = null; aimStick.x = aimStick.y = aimStick.strength = 0;
     dashPointerId = null;
+    if (attackPointerId !== null) {
+      attackPointerId = null;
+      cancelChargeAttack();
+    }
     aimStick.engaged = false;
     touchAimActive = false;
   }
@@ -378,6 +394,68 @@
     const x = pointerCanvasPoint(event).x;
     const volume = clamp((x - VOLUME_SLIDER.x) / VOLUME_SLIDER.w, 0, 1);
     if (window.GAME_AUDIO) window.GAME_AUDIO.setVolume(volume);
+  }
+
+  function beginChargeAttack(target) {
+    mouseHeld = true;
+    pressTarget = target;
+    if (active === 'mage') {
+      if (target.state === 'idle' || target.state === 'walk') {
+        if (target.attackCd <= 0) setStateFor(target, 'attack');
+        else target.pendingRelease = true;
+      }
+      return;
+    }
+    if (target.state === 'idle' || target.state === 'walk' ||
+        (target === a && target.state === 'stow')) {
+      target.pendingRelease = false;
+      if (target === a) { a.shotRatio = 0; a.zoomRatio = 0; a.shotFired = false; }
+      mousePending = true;
+      mousePressT = 0;
+    }
+  }
+
+  function cancelChargeAttack() {
+    mouseHeld = false;
+    mousePending = false;
+    const target = pressTarget || hero();
+    pressTarget = null;
+    target.pendingRelease = false;
+    target.chargeT = 0;
+    target.chargeRatio = 0;
+    if (target === a) {
+      a.shotRatio = 0;
+      a.zoomRatio = 0;
+    } else {
+      target.hitDamage = 1;
+    }
+    if (target.state === 'charge') setStateFor(target, 'idle');
+  }
+
+  function finishChargeAttack() {
+    if (!mouseHeld) return;
+    mouseHeld = false;
+    const obj = pressTarget || hero();
+    pressTarget = null;
+    if (mousePending) {
+      mousePending = false;
+      obj.chargeT = 0; obj.chargeRatio = 0;
+      if (obj === a) { a.shotRatio = 0; a.zoomRatio = 0; } else obj.hitDamage = 1;
+      if (obj.attackCd <= 0) { obj.pendingRelease = false; setStateFor(obj, 'attack'); }
+      else obj.pendingRelease = true;
+      return;
+    }
+    if (obj.state !== 'charge') return;
+    obj.chargeRatio = clamp(obj.chargeT / CHARGE_MAX, 0, 1);
+    if (obj === a) { a.shotRatio = obj.chargeRatio; a.zoomRatio = zoomFromHold(obj.chargeT); }
+    else obj.hitDamage = 1 + obj.chargeRatio;
+    if (obj.attackCd <= 0) {
+      obj.pendingRelease = false;
+      setStateFor(obj, 'attack');
+    } else {
+      obj.pendingRelease = true;
+      setStateFor(obj, 'idle');
+    }
   }
 
   async function returnToLobbyFromSettings() {
@@ -531,22 +609,7 @@
       openSettings();
       return;
     }
-    mouseHeld = true;
-    pressTarget = hero();
-    if (active === 'mage') {
-      if (pressTarget.state === 'idle' || pressTarget.state === 'walk') {
-        if (pressTarget.attackCd <= 0) setStateFor(pressTarget, 'attack');
-        else pressTarget.pendingRelease = true;
-      }
-      return;
-    }
-    // Chưa quyết định ngay: click nhanh -> chém/bắn, giữ quá HOLD_THRESHOLD -> tích lực.
-    if (pressTarget.state === 'idle' || pressTarget.state === 'walk' ||
-        (pressTarget === a && pressTarget.state === 'stow')) {
-      pressTarget.pendingRelease = false;
-      if (pressTarget === a) { a.shotRatio = 0; a.zoomRatio = 0; a.shotFired = false; }
-      mousePending = true; mousePressT = 0;
-    }
+    beginChargeAttack(hero());
   });
   canvas.addEventListener('mousemove', e => {
     if (volumeSliderDragging) setVolumeFromPointer(e);
@@ -574,29 +637,12 @@
       volumeSliderPointerId = null;
       return;
     }
-    if (settingsOpen || inventoryOpen) return;
-    if (e.button !== 0 || !mouseHeld) return;
-    mouseHeld = false;
-    const obj = pressTarget || hero();
-    if (mousePending) {
-      mousePending = false;          // CLICK: chém/bắn luôn, không qua trạng thái tích lực
-      obj.chargeT = 0; obj.chargeRatio = 0;
-      if (obj === a) { a.shotRatio = 0; a.zoomRatio = 0; } else obj.hitDamage = 1;
-      if (obj.attackCd <= 0) { obj.pendingRelease = false; setStateFor(obj, 'attack'); }
-      else obj.pendingRelease = true;
+    if (settingsOpen || inventoryOpen) {
+      cancelChargeAttack();
       return;
     }
-    if (obj.state !== 'charge') return;
-    obj.chargeRatio = clamp(obj.chargeT / CHARGE_MAX, 0, 1);
-    if (obj === a) { a.shotRatio = obj.chargeRatio; a.zoomRatio = zoomFromHold(obj.chargeT); }
-    else obj.hitDamage = 1 + obj.chargeRatio;
-    if (obj.attackCd <= 0) {
-      obj.pendingRelease = false;
-      setStateFor(obj, 'attack');    // vào thẳng đòn, không render qua idle
-    } else {
-      obj.pendingRelease = true;     // chờ hết hồi chiêu mới đánh, không tự bắn
-      setStateFor(obj, 'idle');
-    }
+    if (e.button !== 0 || !mouseHeld) return;
+    finishChargeAttack();
   });
   // Chuột ngắm 360°: đổi tọa độ CSS sang tọa độ canvas thật (canvas bị scale bởi CSS).
   function trackMouse(e) {
@@ -617,7 +663,7 @@
     const dx = point.x - layout.move.x, dy = point.y - layout.move.y;
     const distance = Math.hypot(dx, dy);
     const magnitude = clamp(distance / layout.radius, 0, 1);
-    const strength = magnitude <= 0.18 ? 0 : (magnitude - 0.18) / 0.82;
+    const strength = magnitude <= 0.13 ? 0 : (magnitude - 0.13) / 0.87;
     moveStick.strength = strength;
     moveStick.x = distance ? (dx / distance) * strength : 0;
     moveStick.y = distance ? (dy / distance) * strength : 0;
@@ -652,7 +698,7 @@
     const distance = Math.hypot(dx, dy);
     const magnitude = clamp(distance / layout.radius, 0, 1);
     aimStick.strength = magnitude;
-    if (magnitude < 0.24 || distance < 1) {
+    if (magnitude < 0.18 || distance < 1) {
       aimStick.x = aimStick.y = 0;
       aimStick.engaged = false;
       touchAimActive = false;
@@ -780,6 +826,16 @@
       return;
     }
     const layout = touchStickLayout();
+    const melee = active === 'swordsman' || active === 'axeman';
+    const attack = touchAttackLayout();
+    if (melee && attackPointerId === null &&
+        Math.hypot(point.x - attack.x, point.y - attack.y) <= attack.hitRadius) {
+      attackPointerId = event.pointerId;
+      beginChargeAttack(hero());
+      event.preventDefault();
+      if (event.isTrusted && canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
+      return;
+    }
     if (moveStick.pointerId === null &&
         Math.hypot(point.x - layout.move.x, point.y - layout.move.y) <= layout.hitRadius) {
       event.preventDefault();
@@ -883,6 +939,11 @@
     }
     if (finishInventoryDrag(event, event.type === 'pointercancel')) return;
     if (event.pointerId === dashPointerId) dashPointerId = null;
+    if (event.pointerId === attackPointerId) {
+      attackPointerId = null;
+      if (event.type === 'pointercancel') cancelChargeAttack();
+      else finishChargeAttack();
+    }
     if (event.pointerId === moveStick.pointerId) {
       moveStick.pointerId = null;
       moveStick.x = moveStick.y = moveStick.strength = 0;
@@ -1461,6 +1522,7 @@
         if (dm < pickupRadius) {
           playerMoney += (coin.value || 0);
           stageMoneyEarned += (coin.value || 0);
+          if (window.GAME_AUDIO) window.GAME_AUDIO.play('coin');
           spark(coin.x, coin.y, '#ffd86a', 4);
           chestCoins.splice(i, 1);
           continue;
@@ -1665,6 +1727,7 @@
   }
   function fireArrow() {
     a.shotFired = true;
+    if (window.GAME_AUDIO) window.GAME_AUDIO.play('arrow');
     const aim = a.bowAngle; // mũi tên bay đúng hướng cung đang ngắm (đã làm mượt)
     const ux = Math.cos(aim), uy = Math.sin(aim); // bay đúng hướng cung đang ngắm
     const ratio = a.shotRatio;
@@ -1691,6 +1754,7 @@
   }
   function fireMageOrb() {
     p.mageShotFired = true;
+    if (window.GAME_AUDIO) window.GAME_AUDIO.play('magic');
     const crystalX = -M.anchor.x + MAGE_STAFF_X +
       MAGE_STAFF_SIZE * MAGE_STAFF_CRYSTAL_X / 64;
     const crystalY = -M.anchor.y + MAGE_STAFF_Y +
@@ -1814,12 +1878,14 @@
   function killEnemy(e, hitX, hitY, color, critical = false, localKiller = true) {
     if (e.dead) return;
     e.dead = true;
+    if (window.GAME_AUDIO) window.GAME_AUDIO.play('enemyDeath');
     if (stageClearing) stageKills += 1;
     const cx = hitX ?? e.x, cy = hitY ?? e.y - e.h * 0.4;
     lastKillPos = { x: e.x, y: e.y };
     if (localKiller && playerHealth > 0 && hasItem('blood_fang')) {
       const heal = PLAYER_MAX_HEALTH * (critical ? 0.08 : 0.05);
       playerHealth = Math.min(PLAYER_MAX_HEALTH, playerHealth + heal);
+      if (window.GAME_AUDIO) window.GAME_AUDIO.play('heal');
       spark(hero().x, hero().y - PLAYER_H * 0.5, '#d94a64', 5);
     }
     if (localKiller && hasItem('greed_coin') && Math.random() < 0.25) {
@@ -2456,10 +2522,12 @@
     const absorbed = Math.min(playerShield, amount);
     playerShield -= absorbed;
     amount -= absorbed;
+    if (absorbed > 0 && window.GAME_AUDIO) window.GAME_AUDIO.play('shield');
     if (amount <= 0) {
       spark(hero().x, hero().y - PLAYER_H * 0.5, '#8fe8ff', 6);
       return;
     }
+    if (window.GAME_AUDIO) window.GAME_AUDIO.play('playerHit');
     playerHealth = Math.max(0, playerHealth - amount);
     const local = hero();
     addDamageNumber(local.x, local.y - PLAYER_H - 10, amount, '#ff5d73');
@@ -2489,6 +2557,7 @@
         playerShield = PLAYER_MAX_HEALTH * 0.15;
         shieldLifetime = 6;
         shieldCooldown = 12;
+        if (window.GAME_AUDIO) window.GAME_AUDIO.play('shield');
         spark(hero().x, hero().y - PLAYER_H * 0.5, '#8fe8ff', 10);
       }
     } else {
@@ -2503,6 +2572,7 @@
           revivalCooldown <= 0) {
         revivalHealRemaining = 3;
         revivalCooldown = 45;
+        if (window.GAME_AUDIO) window.GAME_AUDIO.play('heal');
         spark(hero().x, hero().y - PLAYER_H * 0.5, '#8de8b0', 12);
       }
       if (revivalHealRemaining > 0 && playerHealth > 0) {
@@ -3454,6 +3524,9 @@
         spark(ex, e.y - e.h * 0.4, '#ff6a1f', 8);
       }
       const itemEffects = applyItemHitEffects(e, damage);
+      if ((itemEffects.frost || itemEffects.poison) && window.GAME_AUDIO) {
+        window.GAME_AUDIO.play('magic');
+      }
       if (active === 'axeman' && Math.random() < AXEMAN_BLEED_CHANCE) {
         applyBleed(e, damage);
         itemEffects.bleed = true;
@@ -3543,6 +3616,9 @@
           spark(ex, e.y - e.h * 0.4, '#ff6a1f', 8);
         }
         const itemEffects = applyItemHitEffects(e, damage);
+        if ((itemEffects.frost || itemEffects.poison) && window.GAME_AUDIO) {
+          window.GAME_AUDIO.play('magic');
+        }
         e.flash = .18;
         if (window.GAME_AUDIO) window.GAME_AUDIO.play('hit');
         sendEnemyHit(e, damage, 'arrow', critical, itemEffects);
@@ -3733,6 +3809,15 @@
     o.x = clamp(o.x, BOUND.x0, BOUND.x1);
     o.y = clamp(o.y, BOUND.y0, BOUND.y1);
     o.vx = (o.x - px0) / dt; o.vy = (o.y - py0) / dt;
+    if (o.state === 'walk' && (ix || iy)) {
+      footstepTimer -= dt;
+      if (footstepTimer <= 0) {
+        if (window.GAME_AUDIO) window.GAME_AUDIO.play('footstep');
+        footstepTimer = 0.36;
+      }
+    } else {
+      footstepTimer = 0;
+    }
   }
 
   // Aim: mouse on desktop, aim stick on touch. Touch gets light assist for archer/mage.
@@ -4561,7 +4646,44 @@
       ctx.restore();
     };
     drawStick(layout.move, moveStick, 'MOVE', moveStick.pointerId !== null);
-    drawStick(layout.aim, aimStick, 'AIM / ATTACK', aimStick.engaged);
+    if (active === 'swordsman' || active === 'axeman') {
+      const attack = touchAttackLayout();
+      const pressed = attackPointerId !== null;
+      const charge = hero().state === 'charge' ? clamp(hero().chargeRatio, 0, 1) : 0;
+      ctx.save();
+      ctx.globalAlpha = pressed ? 0.98 : 0.82;
+      ctx.beginPath();
+      ctx.arc(attack.x, attack.y, attack.radius, 0, Math.PI * 2);
+      ctx.fillStyle = pressed ? '#9a4a28' : '#672f26';
+      ctx.fill();
+      ctx.strokeStyle = pressed ? '#fff1bd' : '#e8a45a';
+      ctx.lineWidth = 3 * attack.unit;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(attack.x, attack.y, attack.radius * 0.78, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,230,182,.42)';
+      ctx.lineWidth = 1.5 * attack.unit;
+      ctx.stroke();
+      if (charge > 0) {
+        ctx.beginPath();
+        ctx.arc(attack.x, attack.y, attack.radius + 5 * attack.unit,
+          -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * charge);
+        ctx.strokeStyle = '#ffd36a';
+        ctx.lineWidth = 4 * attack.unit;
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fff1bd';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${10 * attack.unit}px "Segoe UI", Tahoma, Arial, sans-serif`;
+      ctx.fillText(pressed && charge > 0 ? 'CHARGE' : 'ATTACK', attack.x, attack.y - 5 * attack.unit);
+      ctx.font = `700 ${8 * attack.unit}px "Segoe UI", Tahoma, Arial, sans-serif`;
+      ctx.fillStyle = '#f3c98d';
+      ctx.fillText('HOLD', attack.x, attack.y + 10 * attack.unit);
+      ctx.restore();
+    } else {
+      drawStick(layout.aim, aimStick, 'AIM / ATTACK', aimStick.engaged);
+    }
 
     const dash = touchDashLayout();
     const ready = hero().dashCd <= 0;

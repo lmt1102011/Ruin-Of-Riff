@@ -3,7 +3,7 @@
  * - Cache-first for same-origin assets.
  * - New versions auto-activate when the page says it's safe (no mid-game disruption).
  */
-const CACHE = 'swordsman-pwa-v24';
+const CACHE = 'swordsman-pwa-v25';
 const CORE = [
   './',
   './index.html',
@@ -15,6 +15,15 @@ const CORE = [
   './js/audio.js',
   './js/menu.js',
   './js/game.js',
+  './assets/audio/sword-swing.wav',
+  './assets/audio/slime-hit-1.ogg',
+  './assets/audio/slime-hit-2.ogg',
+  './assets/audio/footstep.ogg',
+  './assets/audio/knife_slice.ogg',
+  './assets/audio/knife_slice_2.ogg',
+  './assets/audio/chop.ogg',
+  './assets/audio/handle_coins.ogg',
+  './assets/audio/handle_coins_2.ogg',
   './assets/manifest.js',
   './assets/menu/frames.js',
   './manifest.webmanifest',

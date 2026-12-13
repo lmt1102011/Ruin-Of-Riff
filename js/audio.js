@@ -2,13 +2,35 @@
   const sources = {
     slash: ['assets/audio/sword-swing.wav'],
     hit: ['assets/audio/slime-hit-1.ogg', 'assets/audio/slime-hit-2.ogg'],
-    dash: ['assets/audio/footstep.ogg'],
+    playerHit: ['assets/audio/slime-hit-1.ogg', 'assets/audio/slime-hit-2.ogg'],
+    dash: ['assets/audio/knife_slice.ogg', 'assets/audio/knife_slice_2.ogg'],
+    footstep: ['assets/audio/footstep.ogg'],
+    coin: ['assets/audio/handle_coins.ogg', 'assets/audio/handle_coins_2.ogg'],
+    enemyDeath: ['assets/audio/chop.ogg'],
   };
-  const levels = { slash: 0.52, hit: 0.38, dash: 0.35, ui: 0.18, chest: 0.38, purchase: 0.28 };
+  const levels = {
+    slash: 0.52, hit: 0.38, playerHit: 0.3, dash: 0.42, footstep: 0.13,
+    coin: 0.25, enemyDeath: 0.28, ui: 0.18, chest: 0.38, purchase: 0.28,
+    heal: 0.24, magic: 0.2, shield: 0.2, arrow: 0.15,
+  };
+  const synthProfiles = {
+    ui: { notes: [{ frequency: 660, delay: 0 }, { frequency: 880, delay: 0.035 }], duration: 0.12 },
+    chest: { notes: [{ frequency: 130, delay: 0 }, { frequency: 196, delay: 0.055 }], duration: 0.24, wave: 'triangle' },
+    purchase: { notes: [{ frequency: 523, delay: 0 }, { frequency: 784, delay: 0.07 }, { frequency: 1047, delay: 0.14 }], duration: 0.2 },
+    heal: { notes: [{ frequency: 523, delay: 0 }, { frequency: 659, delay: 0.07 }, { frequency: 784, delay: 0.14 }], duration: 0.25 },
+    magic: { notes: [{ frequency: 330, delay: 0 }, { frequency: 660, delay: 0.045 }, { frequency: 990, delay: 0.09 }], duration: 0.18, wave: 'triangle' },
+    shield: { notes: [{ frequency: 392, delay: 0 }, { frequency: 587, delay: 0.04 }], duration: 0.16, wave: 'triangle' },
+    arrow: { notes: [{ frequency: 880, delay: 0 }, { frequency: 440, delay: 0.035 }], duration: 0.08, wave: 'triangle' },
+  };
   const soundPools = new Map();
   const POOL_SIZE = 4;
   let volume = 0.55;
   const nextSound = new Map();
+  const lastPlayedAt = new Map();
+  const minimumIntervals = {
+    coin: 55, footstep: 180, hit: 45, playerHit: 100, enemyDeath: 55,
+    heal: 140, magic: 120, shield: 90,
+  };
   let audioContext = null;
   let saveTimer = 0;
 
@@ -57,7 +79,8 @@
   window.addEventListener('pagehide', saveVolume);
 
   function playSynth(name) {
-    if (!['ui', 'chest', 'purchase'].includes(name)) return;
+    const profile = synthProfiles[name];
+    if (!profile) return;
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextConstructor) return;
     try {
@@ -68,17 +91,12 @@
         });
       }
       const now = audioContext.currentTime;
-      const notes = name === 'purchase'
-        ? [{ frequency: 523, delay: 0 }, { frequency: 784, delay: 0.07 }, { frequency: 1047, delay: 0.14 }]
-        : name === 'ui'
-          ? [{ frequency: 660, delay: 0 }, { frequency: 880, delay: 0.035 }]
-          : [{ frequency: 130, delay: 0 }, { frequency: 196, delay: 0.055 }];
-      for (const note of notes) {
+      for (const note of profile.notes) {
         const oscillator = audioContext.createOscillator();
         const gain = audioContext.createGain();
         const start = now + note.delay;
-        const duration = name === 'chest' ? 0.24 : 0.12;
-        oscillator.type = name === 'chest' ? 'triangle' : 'sine';
+        const duration = profile.duration;
+        oscillator.type = profile.wave || 'sine';
         oscillator.frequency.setValueAtTime(note.frequency, start);
         if (name === 'chest') {
           oscillator.frequency.exponentialRampToValueAtTime(
@@ -120,6 +138,11 @@
 
   function play(name) {
     if (volume <= 0) return;
+    const interval = minimumIntervals[name] || 0;
+    const now = performance.now();
+    const lastPlayed = lastPlayedAt.get(name);
+    if (interval && lastPlayed !== undefined && now - lastPlayed < interval) return;
+    if (interval) lastPlayedAt.set(name, now);
     const pool = getPool(name);
     if (!pool) {
       playSynth(name);
@@ -128,7 +151,9 @@
     const index = nextSound.get(name) || 0;
     nextSound.set(name, index + 1);
     const audio = pool[index % pool.length];
-    audio.playbackRate = name === 'slash' ? 0.94 + Math.random() * 0.12 : 1;
+    audio.playbackRate = name === 'slash' || name === 'dash'
+      ? 0.94 + Math.random() * 0.12
+      : name === 'playerHit' ? 0.9 + Math.random() * 0.08 : 1;
     audio.currentTime = 0;
     audio.play().catch(error => {
       if (error.name !== 'NotAllowedError') console.error(`Unable to play ${name} sound.`, error);
