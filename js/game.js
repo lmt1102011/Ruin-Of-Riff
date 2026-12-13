@@ -282,12 +282,15 @@
     const view = canvasViewport();
     const unit = view.scale > 0 ? 1 / view.scale : 1;
     const radius = 76 * unit;
+    const moveRadius = 68 * unit;
     const margin = 22 * unit;
     const labelGap = 16 * unit;
     const centerY = view.bottom - margin - radius - labelGap;
     return {
-      unit, radius, hitRadius: radius + 38 * unit,
-      move: { x: view.offsetX + margin + radius, y: centerY },
+      unit, radius, moveRadius,
+      hitRadius: radius + 38 * unit,
+      moveHitRadius: moveRadius + 38 * unit,
+      move: { x: view.offsetX + margin + moveRadius, y: centerY },
       aim: { x: view.right - margin - radius, y: centerY },
     };
   }
@@ -302,12 +305,12 @@
       right,
       top: view.offsetY + margin,
       bottom: view.bottom - margin,
-      centerLeft: left + layout.radius,
-      centerRight: Math.max(left + layout.radius, right - layout.radius),
-      centerTop: view.offsetY + margin + layout.radius,
+      centerLeft: left + layout.moveRadius,
+      centerRight: Math.max(left + layout.moveRadius, right - layout.moveRadius),
+      centerTop: view.offsetY + margin + layout.moveRadius,
       centerBottom: Math.max(
-        view.offsetY + margin + layout.radius,
-        view.bottom - margin - layout.radius - 16 * layout.unit,
+        view.offsetY + margin + layout.moveRadius,
+        view.bottom - margin - layout.moveRadius - 16 * layout.unit,
       ),
     };
   }
@@ -687,7 +690,7 @@
     const center = moveStickCenter();
     const dx = point.x - center.x, dy = point.y - center.y;
     const distance = Math.hypot(dx, dy);
-    const magnitude = clamp(distance / layout.radius, 0, 1);
+    const magnitude = clamp(distance / layout.moveRadius, 0, 1);
     const strength = magnitude <= 0.13 ? 0 : (magnitude - 0.13) / 0.87;
     moveStick.strength = strength;
     moveStick.x = distance ? (dx / distance) * strength : 0;
@@ -862,7 +865,7 @@
       return;
     }
     const fixedStickHit =
-      Math.hypot(point.x - layout.move.x, point.y - layout.move.y) <= layout.hitRadius;
+      Math.hypot(point.x - layout.move.x, point.y - layout.move.y) <= layout.moveHitRadius;
     const zone = touchMoveZone();
     const insideMoveZone = point.x >= zone.left && point.x <= zone.right &&
       point.y >= zone.top && point.y <= zone.bottom;
@@ -4123,14 +4126,19 @@
     const { crop } = manifest;
     c = makeCanvas(crop.w * SCALE, crop.h * SCALE);
     const g = c.getContext('2d');
+    let layersReady = true;
     for (const layer of order) {
       if (layer === 'weapon') continue;
       const source = IMG[dir + '/' + layer];
+      if (!source || !source.complete || !source.naturalWidth) {
+        layersReady = false;
+        continue;
+      }
       const sprite = window.SPRITE_APPEARANCE ? window.SPRITE_APPEARANCE.tint(source, layer, palette) : source;
       g.drawImage(sprite, crop.x, crop.y, crop.w, crop.h,
         0, 0, crop.w * SCALE, crop.h * SCALE);
     }
-    BODY_SPRITE[key] = c;
+    if (layersReady) BODY_SPRITE[key] = c;
     return c;
   }
 
@@ -4633,9 +4641,9 @@
   function drawTouchControls() {
     if (!touchControlsAvailable() || settingsOpen || inventoryOpen || stageSummary) return;
     const layout = touchStickLayout();
-    const drawStick = (center, stick, label, activeNow) => {
+    const drawStick = (center, stick, label, activeNow, radius = layout.radius) => {
       const { x, y } = center;
-      const r = layout.radius;
+      const r = radius;
       const cut = r * 0.24;
       const unit = layout.unit;
       ctx.save();
@@ -4679,7 +4687,7 @@
       ctx.fillText(label, x, y + r + 14 * unit);
       ctx.restore();
     };
-    drawStick(moveStickCenter(), moveStick, 'MOVE', moveStick.pointerId !== null);
+    drawStick(moveStickCenter(), moveStick, 'MOVE', moveStick.pointerId !== null, layout.moveRadius);
     if (active === 'swordsman' || active === 'axeman') {
       const attack = touchAttackLayout();
       const pressed = attackPointerId !== null;
