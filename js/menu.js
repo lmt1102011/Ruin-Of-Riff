@@ -108,8 +108,7 @@
     const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
     if (!fn) {
       // iOS Safari (especially iPhone) often has no Fullscreen API on normal elements.
-      // Best-effort fallback: scroll to hide bars; orientation lock handled separately.
-      try { window.scrollTo(0, 1); } catch (_) {}
+      // Best-effort fallback: orientation lock handled separately.
       if (showGateOnFail) fullscreenGate.classList.add('is-visible');
       return Promise.resolve(false);
     }
@@ -117,10 +116,8 @@
       const request = fn.call(el, { navigationUI: 'hide' });
       fullscreenRequest = Promise.resolve(request).then(() => {
         fullscreenGate.classList.remove('is-visible');
-        try { window.scrollTo(0, 1); } catch (_) {}
         return true;
       }).catch(() => {
-        try { window.scrollTo(0, 1); } catch (_) {}
         if (showGateOnFail) fullscreenGate.classList.add('is-visible');
         return false;
       }).finally(() => { fullscreenRequest = null; });
@@ -150,9 +147,8 @@
     const fullscreen = await ensureFullscreen(!isTouchDevice || isAndroidDevice);
     if (fullscreen) await lockLandscape();
     else {
-      // iPhone Safari fallback: no real fullscreen API, but still try orientation lock + hide bars.
+      // iPhone Safari fallback: no real fullscreen API, but still try orientation lock.
       await lockLandscape();
-      try { window.scrollTo(0, 1); } catch (_) {}
       // Keep gate for users who need manual action, but don't block gameplay.
     }
   }
@@ -171,14 +167,9 @@
   });
   // Auto-try on load; browsers usually block this, so fail silently then retry on first gesture.
   if (!isStandalonePwa && !isTouchDevice) ensureFullscreen(false);
-  const nudgeMobileViewport = () => {
-    try { window.scrollTo(0, 1); } catch (_) {}
-    updateSocialViewport();
-  };
   window.addEventListener('pointerdown', e => {
     if (isTouchDevice) {
       if (!rotatePrompt.contains(e.target)) requestLandscape();
-      nudgeMobileViewport();
     } else if (!isFullscreen()) {
       ensureFullscreen(false);
     }
@@ -222,27 +213,23 @@
   const socialSubmit = socialDialog.querySelector('.social-dialog__submit');
   let socialResolve = null;
   let socialMode = 'input';
-  let socialViewportFrame = 0;
 
-  function updateSocialViewport() {
-    if (socialViewportFrame) return;
-    socialViewportFrame = requestAnimationFrame(() => {
-      socialViewportFrame = 0;
-      const viewport = window.visualViewport;
-      if (!viewport) return;
-      document.documentElement.style.setProperty('--visual-viewport-height', `${viewport.height}px`);
-      document.documentElement.style.setProperty('--visual-viewport-width', `${viewport.width}px`);
-      document.documentElement.style.setProperty('--visual-viewport-top', `${viewport.offsetTop}px`);
-      document.documentElement.style.setProperty('--visual-viewport-left', `${viewport.offsetLeft}px`);
-    });
+  // Keep the name/invite dialog above the mobile keyboard, but only while it is open.
+  // (Doing this during gameplay causes Safari layout jitter.)
+  function syncSocialViewport() {
+    if (!socialDialog.classList.contains('is-visible')) return;
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const root = document.documentElement.style;
+    root.setProperty('--social-vv-left', `${viewport.offsetLeft}px`);
+    root.setProperty('--social-vv-top', `${viewport.offsetTop}px`);
+    root.setProperty('--social-vv-width', `${viewport.width}px`);
+    root.setProperty('--social-vv-height', `${viewport.height}px`);
   }
   if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', updateSocialViewport);
-    window.visualViewport.addEventListener('scroll', updateSocialViewport);
-    updateSocialViewport();
+    window.visualViewport.addEventListener('resize', syncSocialViewport);
+    window.visualViewport.addEventListener('scroll', syncSocialViewport);
   }
-  window.addEventListener('orientationchange', () => setTimeout(nudgeMobileViewport, 60));
-  window.addEventListener('resize', () => setTimeout(nudgeMobileViewport, 60));
 
   function closeSocialDialog(value) {
     if (!socialDialog.classList.contains('is-visible') && !socialResolve) return;
@@ -264,6 +251,7 @@
     socialCancel.textContent = 'HỦY';
     socialSubmit.textContent = submit || 'OK';
     socialDialog.classList.add('is-visible');
+    syncSocialViewport();
     setTimeout(() => {
       socialInput.focus();
       socialInput.select();
@@ -283,6 +271,7 @@
     socialCancel.textContent = cancel;
     socialSubmit.textContent = accept;
     socialDialog.classList.add('is-visible');
+    syncSocialViewport();
     socialSubmit.focus();
     return new Promise(resolve => { socialResolve = resolve; });
   }

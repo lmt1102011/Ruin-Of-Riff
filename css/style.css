@@ -170,13 +170,10 @@ body {
   outline: 2px solid #fff1bd;
   outline-offset: 3px;
 }
-.touch-device, .touch-device body { width: 100%; height: 100%; min-height: 100dvh; overflow: hidden; background: #080610; }
+.touch-device, .touch-device body { width: 100%; height: 100%; overflow: hidden; background: #080610; }
 .touch-device body {
   position: fixed;
-  left: var(--visual-viewport-left, 0px);
-  top: var(--visual-viewport-top, 0px);
-  width: var(--visual-viewport-width, 100vw);
-  height: var(--visual-viewport-height, 100dvh);
+  inset: 0;
   padding: 0;
   display: block;
   overflow: hidden;
@@ -184,31 +181,29 @@ body {
 }
 .touch-device #game, .touch-device #menu {
   position: absolute;
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
-  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  left: 50%;
+  top: 50%;
   transform: translate(-50%, -50%);
-  width: min(calc(var(--visual-viewport-width, 100vw) - env(safe-area-inset-left) - env(safe-area-inset-right)), calc((var(--visual-viewport-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 16 / 9));
-  height: min(calc(var(--visual-viewport-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom)), calc((var(--visual-viewport-width, 100vw) - env(safe-area-inset-left) - env(safe-area-inset-right)) * 9 / 16));
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
   max-width: 100%;
   max-height: 100%;
-  object-fit: contain;
   box-shadow: none;
 }
 .android-device #game, .android-device #menu {
-  width: calc(var(--visual-viewport-width, 100vw) - env(safe-area-inset-left) - env(safe-area-inset-right));
-  height: calc(var(--visual-viewport-height, 100dvh) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  object-fit: fill;
+  width: 100vw;
+  height: 100dvh;
 }
 .touch-device #social-dialog {
-  left: var(--visual-viewport-left, 0px);
-  top: var(--visual-viewport-top, 0px);
-  width: var(--visual-viewport-width, 100vw);
+  left: var(--social-vv-left, 0px);
+  top: var(--social-vv-top, 0px);
+  width: var(--social-vv-width, 100%);
   bottom: auto;
-  height: var(--visual-viewport-height, 100dvh);
+  height: var(--social-vv-height, 100%);
   padding: 12px;
 }
 .touch-device .social-dialog__panel {
-  max-height: calc(var(--visual-viewport-height, 100dvh) - 24px);
+  max-height: 100%;
   overflow-y: auto;
 }
 .touch-device .social-dialog__panel h2 { font-size: 19px; }

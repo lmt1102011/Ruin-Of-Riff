@@ -1223,6 +1223,7 @@
   let playerMoney = 0, stageMoneyEarned = 0;
   let playerShield = 0, shieldLifetime = 0, shieldCooldown = 12;
   let revivalCooldown = 0, revivalHealRemaining = 0, lightningHitCount = 0;
+  let fireReflectSeq = 0;
   let waveChests = [];
   const chestCoins = []; // {x,y,vx,vy,groundY,landed,age,life,value,trail:[]}
   const chestBurstSeen = new Set();
@@ -2413,6 +2414,7 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const number of damageNumbers) {
+      if (!inView(number.x, number.y, 40)) continue;
       const progress = number.life / number.max;
       ctx.globalAlpha = Math.min(1, (1 - progress) * 1.25);
       ctx.font = number.critical
@@ -2914,8 +2916,8 @@
       }
     }
     if (data.type === 'item-drop-pickup' && data.uid) {
-      const idx = worldDrops.findIndex(d => d.uid === data.uid &&
-        (!d.ownerId || d.ownerId === data.playerId));
+      // Remove by uid for everyone so a drop picked by any player disappears everywhere.
+      const idx = worldDrops.findIndex(d => d.uid === data.uid);
       if (idx !== -1) worldDrops.splice(idx, 1);
     }
     if (data.type === 'host-migrated' && data.world) {
@@ -5243,9 +5245,9 @@
       if (d.y >= gy) { d.y = gy; d.vy *= -0.25; if (Math.abs(d.vy) < 40) d.vy = 0; d.vx *= Math.pow(0.88, dt * 60); }
       d.x = clamp(d.x, BOUND.x0, BOUND.x1);
       d.y = Math.min(d.y, gy);
-      // pickup: wait 1s after drop so player doesn't instantly re-pick
-      if ((!d.ownerId || d.ownerId === localPlayerId()) &&
-          d.t > (Number.isFinite(d.pickupDelay) ? d.pickupDelay : 1.0)) {
+      // pickup: wait 1s after drop so player doesn't instantly re-pick.
+      // Any player may pick up any drop (host included) — ownership is only cosmetic.
+      if (d.t > (Number.isFinite(d.pickupDelay) ? d.pickupDelay : 1.0)) {
         const pickupR = 58;
         const dx = h.x - d.x;
         const dyBody = (h.y - 24) - d.y;
@@ -5337,6 +5339,7 @@
     const x = local.x;
     const y = local.y - PLAYER_H * 0.45;
     const r = 96;
+    fireReflectSeq++;
     fireAuras.push({ x, y, t: 0, life: 0.42, r });
     spark(x, y, '#ffb067', 14);
     spark(x, y, '#ff6a2a', 10);
@@ -5380,7 +5383,8 @@
     const rrx = Math.max(2, Math.round(rx));
     const rry = Math.max(2, Math.round(ry));
     const t = Math.max(1, Math.round(thickness || 2));
-    const steps = Math.max(28, Math.round((rrx + rry) * 4));
+    const steps = Math.max(IS_MOBILE_DEVICE ? 16 : 28,
+      Math.round((rrx + rry) * (IS_MOBILE_DEVICE ? 2.2 : 4)));
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2;
       const px = Math.round(cx + Math.cos(a) * rrx);
@@ -5391,6 +5395,7 @@
 
   function drawWorldDrops() {
     for (const d of worldDrops) {
+      if (!inView(d.x, d.y)) continue;
       const def = ITEM_DEFS[d.type];
       if (!def) continue;
       const rarity = getItemRarity(d.type);
@@ -5408,7 +5413,8 @@
       drawPixelEllipseFilled(x, y + 14, 14, 3);
 
       // Rarity glow: pixel rings expanding outward (circle, slow)
-      for (let i = 0; i < 3; i++) {
+      const ringCount = IS_MOBILE_DEVICE ? 1 : 3;
+      for (let i = 0; i < ringCount; i++) {
         const phase = ((t * 0.35 + i * (1 / 3)) % 1 + 1) % 1;
         const rr = 6 + phase * 26;
         ctx.globalAlpha = (1 - phase) * 0.7 * pulse;
@@ -5449,7 +5455,7 @@
         ['HP', `${Math.max(0, Math.ceil(playerHealth))}/${PLAYER_MAX_HEALTH}`],
         ['S\u00c1T TH\u01af\u01a0NG', '1-2 (l\u1ef1c b\u1eafn)'],
         ['T\u1ed0C \u0110\u1ed8', `${ARCHER_SPEED}`],
-        ['T\u1ea6M \u0110\u00c1NH', `${ARROW_RANGE}`],
+        ['T\u1ea6M \u0110\u00c1NH', `${ARROW_MIN_RANGE}-${ARROW_MAX_RANGE}`],
         ['LO\u1ea0I', 'Cung th\u1ee7'],
         ['N\u1ed8I T\u1ea0I', 'Gi\u1eef l\u00e2u c\u00e0ng m\u1ea1nh'],
         ['K\u1ef8 N\u0102NG', 'B\u1eafn t\u00ean / gi\u1eef chu\u1ed9t'],
@@ -5989,12 +5995,58 @@
     });
   }
 
+  const remoteFireSeq = new Map();
+  function drawRemoteStatusFx(remote, manifest) {
+    if (!manifest || !manifest.crop) return;
+    const size = Math.max(manifest.crop.w, manifest.crop.h) * SCALE;
+    const centerY = remote.y + (manifest.crop.h / 2 - manifest.anchor.y) * SCALE;
+    if (remote.shield) {
+      const frames = getReadyFrames(SHIELD_FX_FRAMES);
+      if (frames.length) {
+        const img = frames[Math.floor(performance.now() / 110) % frames.length];
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, Math.round(remote.x - size / 2), Math.round(centerY - size / 2), size, size);
+        ctx.restore();
+      }
+    }
+    if (remote.reviving) {
+      const k = (performance.now() % 900) / 900;
+      ctx.save();
+      ctx.globalAlpha = 0.28 + Math.sin(k * Math.PI) * 0.22;
+      ctx.fillStyle = '#8de8b0';
+      ctx.beginPath();
+      ctx.ellipse(remote.x, remote.y - 6, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (remote.poisoned) {
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = '#9dff6b';
+      ctx.beginPath();
+      ctx.ellipse(remote.x, remote.y - 6, 22, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const seq = Number(remote.fireSeq) || 0;
+    const prev = remoteFireSeq.get(remote.id);
+    if (prev !== undefined && seq > prev) {
+      fireAuras.push({ x: remote.x, y: remote.y - PLAYER_H * 0.45, t: 0, life: 0.42, r: 96 });
+    }
+    remoteFireSeq.set(remote.id, seq);
+  }
+
   function drawMultiplayerPlayers() {
     if (!window.MULTIPLAYER || !window.MULTIPLAYER.connected) return;
     const remotes = window.MULTIPLAYER.remotePlayers;
     const connectedIds = new Set(remotes.map(remote => remote.id));
     for (const id of remotePlayerHealth.keys()) {
       if (!connectedIds.has(id)) remotePlayerHealth.delete(id);
+    }
+    for (const id of remoteFireSeq.keys()) {
+      if (!connectedIds.has(id)) remoteFireSeq.delete(id);
     }
     for (const remote of remotes) {
       const manifest = remote.hero === 'archer' ? A : M;
@@ -6012,6 +6064,7 @@
         ctx.restore();
         continue;
       }
+      drawRemoteStatusFx(remote, manifest);
       if (manifest === A) {
         drawRemoteArcher(remote);
         ctx.save();
@@ -6428,6 +6481,12 @@
     ctx.restore();
   }
 
+  function inView(x, y, pad = 140) {
+    const w = VIEW_W / zoom, h = VIEW_H / zoom;
+    return x >= cam.x - pad && x <= cam.x + w + pad &&
+      y >= cam.y - pad - 80 && y <= cam.y + h + pad;
+  }
+
   function render() {
     const sh = (stageSummary || stageEndDelay > 0 || stageEnding || a.state === 'stow') ? 0 : shake;
     const sx = (Math.random() - .5) * sh * 2;
@@ -6443,8 +6502,9 @@
     drawChestAndCoins();
     drawSpawnBeams();
     drawFireAuras();
-    for (const e of enemies) drawEnemy(e);
+    for (const e of enemies) { if (inView(e.x, e.y)) drawEnemy(e); }
     for (const g of ghosts) {
+      if (!inView(g.x, g.y)) continue;
       if (g.archer) {
         drawHeroSprite(a, g.x, g.y, g.facing, ARCHER_DASH_FRAME, A.restWeapon,
           LAYER_ORDER, 0, .42 * (g.life / GHOST_LIFE), A);
@@ -6602,6 +6662,8 @@
     let last = performance.now(), acc = 0;
     const STEP = 1 / 60;
     let fatalErr = null;
+    let errorShownAt = 0;
+    let lastErrorLogAt = 0;
     function frame(now) {
       requestAnimationFrame(frame);
       if (window.MENU_VISIBLE) { last = now; return; }
@@ -6616,15 +6678,19 @@
           for (let i = 0; i < lines.length && 28 + i * 14 < VIEW_H - 8; i++) ctx.fillText(lines[i].slice(0, 160), 10, 28 + i * 14);
           ctx.restore();
         } catch (_) {}
+        // A render error must never brick the game: show the message briefly, then retry.
+        if (now - errorShownAt > 1200) fatalErr = null;
+        last = now;
         return;
       }
       try {
         let dt = (now - last) / 1000; last = now;
-        if (dt > .15) dt = .15;
+        if (dt > (IS_MOBILE_DEVICE ? .12 : .15)) dt = IS_MOBILE_DEVICE ? .12 : .15;
         acc += dt;
+        const maxSteps = IS_MOBILE_DEVICE ? 4 : 8;
         let n = 0;
-        while (acc >= STEP && n < 8) { update(STEP); acc -= STEP; n++; }
-        if (n === 8) acc = Math.min(acc, STEP * .5);
+        while (acc >= STEP && n < maxSteps) { update(STEP); acc -= STEP; n++; }
+        if (n === maxSteps) acc = Math.min(acc, STEP * .5);
         const local = hero();
         if (window.MULTIPLAYER && window.MULTIPLAYER.connected) {
           window.MULTIPLAYER.publishState({
@@ -6644,6 +6710,10 @@
               : local.state === 'dash' ? 'dash'
                 : local.state === 'attack' || local.state === 'charge' ? 'attack' : 'idle',
             palette: window.SPRITE_APPEARANCE ? window.SPRITE_APPEARANCE.getPalette() : {},
+            shield: playerShield > 0,
+            reviving: revivalHealRemaining > 0,
+            poisoned: poisonRemaining > 0,
+            fireSeq: fireReflectSeq,
             arrows: arrows.slice(0, 16).map(({ id, x, y, angle, kind, age }) =>
               ({ id, x, y, angle, kind, age })),
           });
@@ -6708,8 +6778,13 @@
         }
         render();
       } catch (err) {
-        console.error('GAME LOOP ERROR', err);
+        if (now - lastErrorLogAt > 2000) {
+          lastErrorLogAt = now;
+          console.error('GAME LOOP ERROR', err);
+        }
         fatalErr = err;
+        errorShownAt = now;
+        last = now;
       }
     }
     requestAnimationFrame(frame);
