@@ -47,15 +47,26 @@
     const scaleX = rect.width / VIEW_W;
     const scaleY = rect.height / VIEW_H;
     if (!scaleX || !scaleY) return { rect, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, right: VIEW_W, bottom: VIEW_H };
+    const viewport = window.visualViewport;
+    const left = viewport ? viewport.offsetLeft : 0;
+    const top = viewport ? viewport.offsetTop : 0;
+    const width = viewport ? viewport.width : window.innerWidth;
+    const height = viewport ? viewport.height : window.innerHeight;
     return {
-      rect, scaleX, scaleY, offsetX: 0, offsetY: 0, right: VIEW_W, bottom: VIEW_H,
+      rect,
+      scaleX,
+      scaleY,
+      offsetX: clamp((left - rect.left) / scaleX, 0, VIEW_W),
+      offsetY: clamp((top - rect.top) / scaleY, 0, VIEW_H),
+      right: clamp((left + width - rect.left) / scaleX, 0, VIEW_W),
+      bottom: clamp((top + height - rect.top) / scaleY, 0, VIEW_H),
     };
   }
   function pointerCanvasPoint(event) {
     const view = canvasViewport();
     return {
-      x: view.offsetX + (event.clientX - view.rect.left) / view.scaleX,
-      y: view.offsetY + (event.clientY - view.rect.top) / view.scaleY,
+      x: (event.clientX - view.rect.left) / view.scaleX,
+      y: (event.clientY - view.rect.top) / view.scaleY,
     };
   }
   const ZOOM_BASE = 0.8, ZOOM_MIN = 0.62; // zoom động, mức vừa phải khi cung đã căng
@@ -218,6 +229,7 @@
         attack: [0, 1, 2, 3].map(i => `assets/sprites/monster/golem/attack/${i}.png`),
       },
       walkFps: 6.67,
+      attackWindup: 0.38,
       attackDurations: [130, 80, 110, 110],
       anchor: { x: 32, y: 56 },
       w: 64, h: 64,
@@ -1279,9 +1291,16 @@
     }];
     const multiplayerReward = roster.length > 1;
     const spawnOrigin = lastKillPos || hero();
+    const chestSpacing = 128;
+    const halfChestSpread = (roster.length - 1) * chestSpacing / 2;
+    const chestCenterX = clamp(
+      spawnOrigin.x,
+      BOUND.x0 + 30 + halfChestSpread,
+      BOUND.x1 - 30 - halfChestSpread
+    );
     waveChests = roster.map((member, index) => {
       const ownerId = member.id || `player-${index + 1}`;
-      const offset = (index - (roster.length - 1) / 2) * 42;
+      const offset = (index - (roster.length - 1) / 2) * chestSpacing;
       const itemType = multiplayerReward
         ? rollChestItemType()
         : rollChestLootForWave(stageWave);
@@ -1293,7 +1312,7 @@
         itemType,
         coinValue: 18 + stageWave * 10,
         coinCount: 9 + Math.min(6, stageWave),
-        x: clamp(spawnOrigin.x + offset, BOUND.x0 + 30, BOUND.x1 - 30),
+        x: chestCenterX + offset,
         y: groundY - 40,
         vx: 0,
         vy: -360,
@@ -1931,9 +1950,11 @@
     spectatorTargetId = targets[next].id;
   }
   function getSpectatorButtons() {
+    const view = canvasViewport();
+    const centerX = (view.offsetX + view.right) / 2;
     return [
-      { x: VIEW_W / 2 - 88, y: VIEW_H - 54, w: 42, h: 38, direction: -1 },
-      { x: VIEW_W / 2 + 46, y: VIEW_H - 54, w: 42, h: 38, direction: 1 },
+      { x: centerX - 88, y: view.bottom - 54, w: 42, h: 38, direction: -1 },
+      { x: centerX + 46, y: view.bottom - 54, w: 42, h: 38, direction: 1 },
     ];
   }
 
@@ -2644,7 +2665,15 @@
     };
   }
 
-  function getSkipWaveButton() { return { ...SKIP_WAVE_BUTTON }; }
+  function getSkipWaveButton() {
+    const view = canvasViewport();
+    const centerX = (view.offsetX + view.right) / 2;
+    return {
+      ...SKIP_WAVE_BUTTON,
+      x: centerX - SKIP_WAVE_BUTTON.w / 2,
+      y: Math.max(SKIP_WAVE_BUTTON.y, view.offsetY + 62),
+    };
+  }
   function getMerchantPedestal(index) {
     if (!merchantPosition) return null;
     return { x: merchantPosition.x + (index - 1) * 150, y: merchantPosition.y + 28 };
@@ -2784,14 +2813,16 @@
     if (!stageClearing || playerHealth > 0 || stageSummary || stageEnding) return;
     const target = getSpectators().find(entry => entry.id === spectatorTargetId);
     const buttons = getSpectatorButtons();
+    const view = canvasViewport();
+    const centerX = (view.offsetX + view.right) / 2;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(12,17,26,.86)';
-    ctx.fillRect(VIEW_W / 2 - 120, VIEW_H - 52, 240, 34);
+    ctx.fillRect(centerX - 120, view.bottom - 52, 240, 34);
     ctx.font = 'bold 12px sans-serif';
     ctx.fillStyle = '#f2ead8';
-    ctx.fillText(target ? `ĐANG THEO DÕI: ${target.name}` : 'KHÔNG CÓ ĐỒNG ĐỘI SỐNG', VIEW_W / 2, VIEW_H - 35);
+    ctx.fillText(target ? `ĐANG THEO DÕI: ${target.name}` : 'KHÔNG CÓ ĐỒNG ĐỘI SỐNG', centerX, view.bottom - 35);
     for (const button of buttons) {
       ctx.fillStyle = 'rgba(34,45,62,.95)';
       ctx.fillRect(button.x, button.y, button.w, button.h);
@@ -3108,7 +3139,10 @@
         }
       } else if (e.type === 'golem') {
         e.t += dt * slowFactor;
-        if (e.t >= 1.12) {
+        const sprite = MONSTER_SPRITES.golem;
+        const attackDuration = sprite.attackWindup +
+          sprite.attackDurations.reduce((sum, duration) => sum + duration, 0) / 1000;
+        if (e.t >= attackDuration) {
           e.state = 'idle'; e.t = 0; e.cd = 1.5 + rnd(0, 0.4);
           e.attackTarget = null; e.attackHitPlayer = false;
         }
@@ -3428,7 +3462,8 @@
       sendEnemyHit(e, damage, 'sword', critical, itemEffects);
       e.flash = .18;
       e.kx += p.facing * 260 * power; e.ky -= 70;
-      freeze = Math.max(freeze, .055 + (power - 1) * .03); // đứng khung hình lâu hơn khi sạc
+      const hitStop = .055 + (power - 1) * .03;
+      if (!TOUCH_UI) freeze = Math.max(freeze, hitStop);
       shake = Math.max(shake, 4.5 + (power - 1) * 8);      // trúng càng mạnh, rung càng dữ (4.5 -> 12.5)
       spark(ex, ey, '#bff4ff', 10 + Math.round((power - 1) * 10)); ring(ex, ey);
       const side = ex >= p.x ? 1 : -1; // vệt quét về phía quái, chỉ lật trái/phải như asset gốc
@@ -4166,7 +4201,7 @@
     if (e.type === 'golem') {
       const sprite = MONSTER_SPRITES.golem;
       const moving = e.state === 'chase';
-      const windup = 0.38;
+      const windup = sprite.attackWindup;
       const attackFrames = sprite.animations.attack;
       const attackDurations = sprite.attackDurations;
       let frame = 0;
@@ -6576,23 +6611,26 @@
 
     // Stage/wave label top-center
     if (stageClearing) {
+      const view = canvasViewport();
+      const centerX = (view.offsetX + view.right) / 2;
+      const top = view.offsetY;
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.font = '700 18px "Silkscreen", monospace';
       ctx.fillStyle = 'rgba(0,0,0,.35)';
-      ctx.fillText('WAVE ' + stageWave, VIEW_W / 2 + 1, 17);
+      ctx.fillText('WAVE ' + stageWave, centerX + 1, top + 17);
       ctx.fillStyle = '#f2ead8';
-      ctx.fillText('WAVE ' + stageWave, VIEW_W / 2, 16);
+      ctx.fillText('WAVE ' + stageWave, centerX, top + 16);
 
       // money (top-right, left of minimap)
       ctx.textAlign = 'right';
       ctx.font = '700 12px "Silkscreen", monospace';
       const goldX = MINIMAP.x - 12;
       ctx.fillStyle = 'rgba(0,0,0,.35)';
-      ctx.fillText('GOLD ' + playerMoney, goldX + 1, 17);
+      ctx.fillText('GOLD ' + playerMoney, goldX + 1, top + 17);
       ctx.fillStyle = '#ffd86a';
-      ctx.fillText('GOLD ' + playerMoney, goldX, 16);
+      ctx.fillText('GOLD ' + playerMoney, goldX, top + 16);
       ctx.textAlign = 'center';
 
       if (stagePhase === 'intermission' || stagePhase === 'merchant') {
@@ -6600,7 +6638,7 @@
         ctx.fillStyle = '#d6b46a';
         ctx.fillText(stagePhase === 'merchant'
           ? 'THƯƠNG NHÂN - TẤT CẢ NGƯỜI CHƠI CẦN SKIP'
-          : 'NEXT WAVE IN ' + Math.ceil(Math.max(0, stageTransition)), VIEW_W / 2, 40);
+          : 'NEXT WAVE IN ' + Math.ceil(Math.max(0, stageTransition)), centerX, top + 40);
 
         const info = getIntermissionSkipInfo();
         const b = getSkipWaveButton();
@@ -6621,16 +6659,17 @@
         if (info.required > 1) {
           ctx.font = '400 8px "Segoe UI", Tahoma, Arial, sans-serif';
           ctx.fillStyle = '#c7d3e3';
-          ctx.fillText(info.myVoted ? '\u0110ang ch\u1edd ng\u01b0\u1eddi ch\u01a1i kh\u00e1c b\u1ea5m Skip' : 'T\u1ea5t c\u1ea3 ng\u01b0\u1eddi ch\u01a1i c\u1ea7n b\u1ea5m Skip', VIEW_W / 2, b.y + b.h + 12);
+          ctx.fillText(info.myVoted ? '\u0110ang ch\u1edd ng\u01b0\u1eddi ch\u01a1i kh\u00e1c b\u1ea5m Skip' : 'T\u1ea5t c\u1ea3 ng\u01b0\u1eddi ch\u01a1i c\u1ea7n b\u1ea5m Skip', centerX, b.y + b.h + 12);
         }
       }
       if (poisonRemaining > 0 && playerHealth > 0) {
+        const poisonY = top + (stagePhase === 'intermission' || stagePhase === 'merchant' ? 110 : 60);
         ctx.font = '400 9px "Silkscreen", monospace';
         ctx.fillStyle = '#a8e35e';
         ctx.fillText(
           `POISONED -${poisonDamage} HP / 1.5S (${Math.ceil(poisonRemaining)}S)`,
-          VIEW_W / 2,
-          60,
+          centerX,
+          poisonY,
         );
       }
       ctx.restore();

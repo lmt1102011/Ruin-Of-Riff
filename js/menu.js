@@ -522,15 +522,26 @@
     const scaleX = rect.width / W;
     const scaleY = rect.height / H;
     if (!scaleX || !scaleY) return { rect, scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, right: W, bottom: H };
+    const viewport = window.visualViewport;
+    const left = viewport ? viewport.offsetLeft : 0;
+    const top = viewport ? viewport.offsetTop : 0;
+    const width = viewport ? viewport.width : window.innerWidth;
+    const height = viewport ? viewport.height : window.innerHeight;
     return {
-      rect, scaleX, scaleY, offsetX: 0, offsetY: 0, right: W, bottom: H,
+      rect,
+      scaleX,
+      scaleY,
+      offsetX: Math.max(0, Math.min(W, (left - rect.left) / scaleX)),
+      offsetY: Math.max(0, Math.min(H, (top - rect.top) / scaleY)),
+      right: Math.max(0, Math.min(W, (left + width - rect.left) / scaleX)),
+      bottom: Math.max(0, Math.min(H, (top + height - rect.top) / scaleY)),
     };
   }
   const pointer = e => {
     const view = canvasViewport();
     return {
-      x: view.offsetX + (e.clientX - view.rect.left) / view.scaleX,
-      y: view.offsetY + (e.clientY - view.rect.top) / view.scaleY,
+      x: (e.clientX - view.rect.left) / view.scaleX,
+      y: (e.clientY - view.rect.top) / view.scaleY,
     };
   };
   const inR = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
