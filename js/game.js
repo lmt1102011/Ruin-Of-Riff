@@ -890,12 +890,72 @@
 
   /* ---------------- load original layer PNGs ---------------- */
   const IMG = Object.create(null);
-  let loaded = 0, failed = false, total = 0;
+  let loaded = 0, failed = 0, total = 0;
+  let lastAssetAt = 0, bootAt = 0;
+  const failedAssets = [];
+
+  function onAssetLoad() {
+    loaded++;
+    lastAssetAt = performance.now();
+  }
+
+  // Retry once (some phones abort requests when many images are queued), then give up
+  // quietly: a missing sprite must never block entering the match.
+  let retryActive = 0;
+  const retryQueue = [];
+
+  function pumpRetries() {
+    while (retryActive < 4 && retryQueue.length) {
+      const job = retryQueue.shift();
+      retryActive++;
+      setTimeout(() => {
+        job.img.onload = () => { retryActive--; onAssetLoad(); pumpRetries(); };
+        job.img.onerror = () => { retryActive--; onAssetError(job.img); pumpRetries(); };
+        job.img.src = job.src;
+      }, 150);
+    }
+  }
+
+  function onAssetError(img) {
+    const raw = img && img.getAttribute ? (img.getAttribute('src') || '') : '';
+    if (img && !img.__retried && raw) {
+      img.__retried = true;
+      retryQueue.push({ img, src: raw + (raw.includes('?') ? '&' : '?') + 'retry=1' });
+      pumpRetries();
+      return;
+    }
+    failed++;
+    if (raw) failedAssets.push(raw);
+    loaded++;
+    lastAssetAt = performance.now();
+  }
+
+  // Safari throws InvalidStateError when drawImage() gets a broken image. Skip those
+  // instead of killing the render loop.
+  (() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const original = proto.drawImage;
+    if (original.__safe) return;
+    const safe = function drawImageSafe(image, ...args) {
+      if (image) {
+        if (image.complete === false) return undefined;
+        if (image.complete === true && image.naturalWidth === 0) return undefined;
+      }
+      try {
+        return original.call(this, image, ...args);
+      } catch (_) {
+        return undefined;
+      }
+    };
+    safe.__safe = true;
+    proto.drawImage = safe;
+  })();
+
   function loadDir(dir, manifest = M) {
     for (const layer of manifest.layers) {
       const img = new Image();
-      img.onload = () => loaded++;
-      img.onerror = () => { failed = true; loaded++; };
+      img.onload = onAssetLoad;
+      img.onerror = () => onAssetError(img);
       img.src = dir + '/' + layer + '.png';
       IMG[dir + '/' + layer] = img;
       total++;
@@ -907,27 +967,27 @@
   loadDir(A.restWeapon, A); // cung nghỉ lấy từ frame attack/0
   const SLASH_IMG = M.slash.frames.map(dir => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = dir + '/slash-slash.png';
     total++;
     return img;
   });
   const MAGE_STAFF_IMG = new Image();
-  MAGE_STAFF_IMG.onload = () => loaded++;
-  MAGE_STAFF_IMG.onerror = () => { failed = true; loaded++; };
+  MAGE_STAFF_IMG.onload = onAssetLoad;
+  MAGE_STAFF_IMG.onerror = () => onAssetError(MAGE_STAFF_IMG);
   MAGE_STAFF_IMG.src = 'assets/sprites/mage/staff.png';
   total++;
   const AXE_IDLE_IMG = new Image();
-  AXE_IDLE_IMG.onload = () => loaded++;
-  AXE_IDLE_IMG.onerror = () => { failed = true; loaded++; };
+  AXE_IDLE_IMG.onload = onAssetLoad;
+  AXE_IDLE_IMG.onerror = () => onAssetError(AXE_IDLE_IMG);
   AXE_IDLE_IMG.src = 'assets/sprites/axe/axe.png';
   total++;
   function loadAnimationFrames(directory, count) {
     return Array.from({ length: count }, (_, index) => {
       const img = new Image();
-      img.onload = () => loaded++;
-      img.onerror = () => { failed = true; loaded++; };
+      img.onload = onAssetLoad;
+      img.onerror = () => onAssetError(img);
       img.src = `${directory}/${index}.png`;
       total++;
       return img;
@@ -963,8 +1023,8 @@
           for (const src of frames) {
             if (MONSTER_IMG[src]) continue;
             const img = new Image();
-            img.onload = () => loaded++;
-            img.onerror = () => { failed = true; loaded++; };
+            img.onload = onAssetLoad;
+            img.onerror = () => onAssetError(img);
             img.src = src;
             MONSTER_IMG[src] = img;
             total++;
@@ -973,8 +1033,8 @@
       }
       if (typeof sprite.arrow === 'string' && !MONSTER_IMG[sprite.arrow]) {
         const img = new Image();
-        img.onload = () => loaded++;
-        img.onerror = () => { failed = true; loaded++; };
+        img.onload = onAssetLoad;
+        img.onerror = () => onAssetError(img);
         img.src = sprite.arrow;
         MONSTER_IMG[sprite.arrow] = img;
         total++;
@@ -986,26 +1046,26 @@
   // Reward chest (4 frames). Open once and stay open.
   const CHEST_FRAMES = [0,1,2,3].map(i => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/ui/chest_${i}.png`;
     total++;
     return img;
   });
   const COIN_IMG = new Image();
-  COIN_IMG.onload = () => loaded++;
-  COIN_IMG.onerror = () => { failed = true; loaded++; };
+  COIN_IMG.onload = onAssetLoad;
+  COIN_IMG.onerror = () => onAssetError(COIN_IMG);
   COIN_IMG.src = 'assets/ui/coin.png';
   total++;
 
   const MERCHANT_IMG = new Image();
-  MERCHANT_IMG.onload = () => loaded++;
-  MERCHANT_IMG.onerror = () => { failed = true; loaded++; };
+  MERCHANT_IMG.onload = onAssetLoad;
+  MERCHANT_IMG.onerror = () => onAssetError(MERCHANT_IMG);
   MERCHANT_IMG.src = 'assets/merchant/merchant.gif';
   total++;
   const PEDESTAL_IMG = new Image();
-  PEDESTAL_IMG.onload = () => loaded++;
-  PEDESTAL_IMG.onerror = () => { failed = true; loaded++; };
+  PEDESTAL_IMG.onload = onAssetLoad;
+  PEDESTAL_IMG.onerror = () => onAssetError(PEDESTAL_IMG);
   PEDESTAL_IMG.src = 'assets/merchant/pedestal.png';
   total++;
 
@@ -1014,7 +1074,7 @@
   const COIN_DROP_IMG = new Image();
   let coinDropJsonReady = false;
   // Try common filenames; user provided json (sheet png may be added later with same base name).
-  COIN_DROP_IMG.onload = () => loaded++;
+  COIN_DROP_IMG.onload = onAssetLoad;
   COIN_DROP_IMG.onerror = () => { loaded++; /* optional asset, don't block boot */ };
   COIN_DROP_IMG.src = 'assets/ui/coin-drop.png';
   total++;
@@ -1041,8 +1101,8 @@
   // Sky strike beam spawn effect (frames). Applied to spawned enemies (not split children).
   const SKY_BEAM_FRAMES = Array.from({ length: 18 }, (_, i) => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/fx/sky-beam/frame_${i}.png`;
     total++;
     return img;
@@ -4654,32 +4714,32 @@
 
   const CRIT_GEM_FRAMES = [0,1,2,3,4,5].map(i => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/ui/crit_gem/frame_${i}.png`;
     total++;
     return img;
   });
   const CRIT_EXPLOSION_FRAMES = [0,1,2,3,4,5].map(i => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/fx/crit_explosion/frame_${i}.png`;
     total++;
     return img;
   });
   const FIRE_RING_FRAMES = [0,1,2,3,4,5].map(i => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/ui/fire_ring/frame_${i}.png`;
     total++;
     return img;
   });
   const FIRE_REFLECT_CHARM_FRAMES = [0,1,2,3,4,5].map(i => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/ui/fire_reflect_charm/frame_${i}.png`;
     total++;
     return img;
@@ -4687,8 +4747,8 @@
   function loadFrameSequence(path, count) {
     return Array.from({ length: count }, (_, i) => {
       const img = new Image();
-      img.onload = () => loaded++;
-      img.onerror = () => { failed = true; loaded++; };
+      img.onload = onAssetLoad;
+      img.onerror = () => onAssetError(img);
       img.src = `${path}/frame_${i}.png`;
       total++;
       return img;
@@ -4709,16 +4769,16 @@
   const EXECUTIONER_SCYTHE_FRAMES = loadItemFrames('executioner_scythe');
   const FIRE_AURA_FRAMES = [0,1,2,3,4,5,6,7].map(i => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/fx/fire_aura/frame_${i}.png`;
     total++;
     return img;
   });
   const BURN_FX_FRAMES = Array.from({length:42}, (_,i) => {
     const img = new Image();
-    img.onload = () => loaded++;
-    img.onerror = () => { failed = true; loaded++; };
+    img.onload = onAssetLoad;
+    img.onerror = () => onAssetError(img);
     img.src = `assets/fx/burn/frame_${i}.png`;
     total++;
     return img;
@@ -6788,7 +6848,7 @@
     if (failed > 0) {
       ctx.fillStyle = '#ff9a9a';
       ctx.font = '12px "Segoe UI", Tahoma, Arial, sans-serif';
-      ctx.fillText('Mot so tai nguyen loi, van dang thu tiep tuc...', w / 2, y + panelH - 14);
+      ctx.fillText('Một số tài nguyên lỗi, vẫn vào trận bình thường.', w / 2, y + panelH - 14);
     }
     ctx.restore();
   }
@@ -6824,21 +6884,21 @@
   });
 
   function boot() {
-    if (loaded < total) {
+    if (!bootAt) bootAt = performance.now();
+    if (!lastAssetAt) lastAssetAt = bootAt;
+    const settled = loaded >= total;
+    // Some phones leave requests hanging forever; never trap the player on the loader.
+    const stalled = performance.now() - lastAssetAt > 12000;
+    if (!settled && !stalled) {
       drawBootLoading();
       requestAnimationFrame(boot);
       return;
     }
-    if (failed) {
-      drawBootLoading();
-      ctx.save();
-      ctx.setTransform(1,0,0,1,0,0);
-      ctx.fillStyle = '#ff5d73';
-      ctx.font = '18px Consolas, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('Loi tai asset. Tai lai trang de thu lai.', canvas.width/2, canvas.height/2 + 86);
-      ctx.restore();
-      return;
+    if (!settled) {
+      console.warn('[assets] loading stalled at ' + loaded + '/' + total + ', starting anyway');
+    }
+    if (failed > 0) {
+      console.warn('[assets] ' + failed + ' asset(s) failed:', failedAssets.slice(0, 20));
     }
     buildHitMasks();
     barSprites();
