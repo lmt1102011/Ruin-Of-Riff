@@ -250,7 +250,7 @@
   /* ---------------- input ---------------- */
   const keys = Object.create(null);
   const queue = { attack: 0, dash: 0 };
-  const moveStick = { pointerId: null, x: 0, y: 0, strength: 0 };
+  const moveStick = { pointerId: null, x: 0, y: 0, strength: 0, center: null };
   const aimStick = { pointerId: null, x: 0, y: 0, strength: 0, engaged: false };
   let dashPointerId = null, attackPointerId = null, volumeSliderPointerId = null;
   let footstepTimer = 0;
@@ -291,6 +291,29 @@
       aim: { x: view.right - margin - radius, y: centerY },
     };
   }
+  function touchMoveZone() {
+    const layout = touchStickLayout();
+    const view = canvasViewport();
+    const margin = 22 * layout.unit;
+    const left = view.offsetX + margin;
+    const right = view.offsetX + (view.right - view.offsetX) * 0.48;
+    return {
+      left,
+      right,
+      top: view.offsetY + margin,
+      bottom: view.bottom - margin,
+      centerLeft: left + layout.radius,
+      centerRight: Math.max(left + layout.radius, right - layout.radius),
+      centerTop: view.offsetY + margin + layout.radius,
+      centerBottom: Math.max(
+        view.offsetY + margin + layout.radius,
+        view.bottom - margin - layout.radius - 16 * layout.unit,
+      ),
+    };
+  }
+  function moveStickCenter() {
+    return moveStick.center || touchStickLayout().move;
+  }
   function touchAttackLayout() {
     const layout = touchStickLayout();
     return {
@@ -313,6 +336,7 @@
   }
   function clearTouchControls() {
     moveStick.pointerId = null; moveStick.x = moveStick.y = moveStick.strength = 0;
+    moveStick.center = null;
     aimStick.pointerId = null; aimStick.x = aimStick.y = aimStick.strength = 0;
     dashPointerId = null;
     if (attackPointerId !== null) {
@@ -660,7 +684,8 @@
   }
   function updateMoveStick(point) {
     const layout = touchStickLayout();
-    const dx = point.x - layout.move.x, dy = point.y - layout.move.y;
+    const center = moveStickCenter();
+    const dx = point.x - center.x, dy = point.y - center.y;
     const distance = Math.hypot(dx, dy);
     const magnitude = clamp(distance / layout.radius, 0, 1);
     const strength = magnitude <= 0.13 ? 0 : (magnitude - 0.13) / 0.87;
@@ -836,10 +861,18 @@
       if (event.isTrusted && canvas.setPointerCapture) canvas.setPointerCapture(event.pointerId);
       return;
     }
-    if (moveStick.pointerId === null &&
-        Math.hypot(point.x - layout.move.x, point.y - layout.move.y) <= layout.hitRadius) {
+    const fixedStickHit =
+      Math.hypot(point.x - layout.move.x, point.y - layout.move.y) <= layout.hitRadius;
+    const zone = touchMoveZone();
+    const insideMoveZone = point.x >= zone.left && point.x <= zone.right &&
+      point.y >= zone.top && point.y <= zone.bottom;
+    if (moveStick.pointerId === null && (fixedStickHit || insideMoveZone)) {
       event.preventDefault();
       moveStick.pointerId = event.pointerId;
+      moveStick.center = fixedStickHit ? layout.move : {
+        x: clamp(point.x, zone.centerLeft, zone.centerRight),
+        y: clamp(point.y, zone.centerTop, zone.centerBottom),
+      };
       updateMoveStick(point);
     } else if (aimStick.pointerId === null &&
         Math.hypot(point.x - layout.aim.x, point.y - layout.aim.y) <= layout.hitRadius) {
@@ -947,6 +980,7 @@
     if (event.pointerId === moveStick.pointerId) {
       moveStick.pointerId = null;
       moveStick.x = moveStick.y = moveStick.strength = 0;
+      moveStick.center = null;
     }
     if (event.pointerId === aimStick.pointerId) {
       aimStick.pointerId = null;
@@ -4645,7 +4679,7 @@
       ctx.fillText(label, x, y + r + 14 * unit);
       ctx.restore();
     };
-    drawStick(layout.move, moveStick, 'MOVE', moveStick.pointerId !== null);
+    drawStick(moveStickCenter(), moveStick, 'MOVE', moveStick.pointerId !== null);
     if (active === 'swordsman' || active === 'axeman') {
       const attack = touchAttackLayout();
       const pressed = attackPointerId !== null;
